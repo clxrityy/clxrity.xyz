@@ -15,11 +15,12 @@ export interface EmbedFlags {
 
 export interface EmbedRecord extends EmbedStyle {
     readonly version: 1;
-    readonly kind: 'image' | 'video';
+    readonly kind: 'image' | 'video' | 'audio';
     readonly width: number;
     readonly height: number;
     readonly duration?: number;
     readonly posterKey?: string;
+    readonly artist?: string;
 }
 
 export const DEFAULT_EMBED_STYLE: EmbedStyle = { color: '#5865F2', title: '', description: '' };
@@ -77,8 +78,10 @@ export function normalizeColor(value: string | null): string | null {
     throw new UsageError('Color must be a CSS named color, blurple, #RGB, #RRGGBB, or transparent.');
 }
 
-export function validateEmbedText(value: string, field: 'title' | 'description'): string {
-    const limit = field === 'title' ? 256 : 768;
+const EMBED_TEXT_LIMITS = { title: 256, description: 768, artist: 128 } as const;
+
+export function validateEmbedText(value: string, field: 'title' | 'description' | 'artist'): string {
+    const limit = EMBED_TEXT_LIMITS[field];
     if (encoder.encode(value).byteLength > limit || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) {
         throw new UsageError(`Embed ${field} must be ${limit} UTF-8 bytes or fewer and contain no control characters.`);
     }
@@ -126,8 +129,8 @@ export function decodeEmbedMetadata(metadata: Readonly<Record<string, string>> |
 function assertRecord(value: unknown): asserts value is EmbedRecord {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new UsageError('Invalid embed record.');
     const record = value as Record<string, unknown>;
-    const allowed = ['version', 'kind', 'color', 'title', 'description', 'width', 'height', 'duration', 'posterKey'];
-    if (Object.keys(record).some((key) => !allowed.includes(key)) || record.version !== 1 || !['image', 'video'].includes(String(record.kind))) throw new UsageError('Invalid embed record version or kind.');
+    const allowed = ['version', 'kind', 'color', 'title', 'description', 'width', 'height', 'duration', 'posterKey', 'artist'];
+    if (Object.keys(record).some((key) => !allowed.includes(key)) || record.version !== 1 || !['image', 'video', 'audio'].includes(String(record.kind))) throw new UsageError('Invalid embed record version or kind.');
     if (record.color !== null && (typeof record.color !== 'string' || !/^#[A-F0-9]{6}$/.test(record.color))) throw new UsageError('Invalid stored embed color.');
     for (const field of ['title', 'description'] as const) {
         if (typeof record[field] !== 'string') throw new UsageError(`Invalid embed ${field}.`);
@@ -136,9 +139,15 @@ function assertRecord(value: unknown): asserts value is EmbedRecord {
     for (const field of ['width', 'height'] as const) {
         if (!Number.isSafeInteger(record[field]) || (record[field] as number) <= 0 || (record[field] as number) > 100_000_000) throw new UsageError('Invalid embed dimensions.');
     }
-    if (record.kind === 'video') {
-        if (typeof record.duration !== 'number' || !Number.isFinite(record.duration) || record.duration <= 0 || typeof record.posterKey !== 'string' || !isPosterKey(record.posterKey)) throw new UsageError('Video embeds require a duration and a safe poster key.');
+    if (record.kind === 'video' || record.kind === 'audio') {
+        if (typeof record.duration !== 'number' || !Number.isFinite(record.duration) || record.duration <= 0 || typeof record.posterKey !== 'string' || !isPosterKey(record.posterKey)) throw new UsageError('Video and audio embeds require a duration and a safe poster key.');
     } else if (record.duration !== undefined || record.posterKey !== undefined) {
         throw new UsageError('Image embeds cannot reference video metadata.');
+    }
+    if (record.kind === 'audio') {
+        if (typeof record.artist !== 'string') throw new UsageError('Audio embeds require an artist string.');
+        validateEmbedText(record.artist, 'artist');
+    } else if (record.artist !== undefined) {
+        throw new UsageError('Only audio embeds can carry an artist.');
     }
 }

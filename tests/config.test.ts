@@ -51,7 +51,7 @@ const valid = {
 };
 const variables = [
     'R2_ACCOUNT_ID', 'R2_ENDPOINT', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET', 'PUBLIC_BASE_URL',
-    'EMBED_COLOR', 'EMBED_TITLE', 'EMBED_DESCRIPTION',
+    'EMBED_COLOR', 'EMBED_TITLE', 'EMBED_DESCRIPTION', 'AUDIO_ARTIST',
 ] as const;
 
 async function configFile(value: unknown, name = 'explicit.json', mode = 0o600): Promise<string> {
@@ -87,6 +87,7 @@ describe('loadConfig isolated from developer secrets', () => {
             r2Endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
             publicBaseUrl: 'https://images.example.test',
             embedDefaults: DEFAULT_EMBED_STYLE,
+            audioDefaults: { artist: '' },
             videoLimits: DEFAULT_VIDEO_LIMITS,
         });
     });
@@ -170,6 +171,25 @@ describe('loadConfig isolated from developer secrets', () => {
         await expect(loadConfig({ configPath })).resolves.toMatchObject({
             embedDefaults: { color: null, title: 't', description: 'd' },
         });
+    });
+
+    it('resolves the default audio artist with env > JSON > development .env > empty', async () => {
+        isolation.parse.mockReturnValue({ AUDIO_ARTIST: 'development-artist' });
+        const configPath = await configFile({ ...valid, audioDefaults: { artist: 'file-artist' } });
+        await expect(loadConfig({ configPath })).resolves.toMatchObject({ audioDefaults: { artist: 'file-artist' } });
+
+        vi.stubEnv('AUDIO_ARTIST', 'env-artist');
+        await expect(loadConfig({ configPath })).resolves.toMatchObject({ audioDefaults: { artist: 'env-artist' } });
+
+        vi.stubEnv('AUDIO_ARTIST', undefined);
+        await expect(loadConfig({ configPath: await configFile(valid, 'no-audio.json') })).resolves.toMatchObject({
+            audioDefaults: { artist: 'development-artist' },
+        });
+    });
+
+    it('rejects an invalid audio artist default', async () => {
+        await expect(loadConfig({ configPath: await configFile({ ...valid, audioDefaults: { artist: 7 } }) })).rejects.toThrow(/audioDefaults\.artist/);
+        await expect(loadConfig({ configPath: await configFile({ ...valid, audioDefaults: { artist: 'x'.repeat(129) } }, 'long.json') })).rejects.toThrow(ConfigError);
     });
 
     it('merges partial video limits with defaults (100 MiB, 600s)', async () => {

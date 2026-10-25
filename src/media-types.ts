@@ -1,6 +1,7 @@
 // Runtime-neutral contracts shared by the Node CLI and the preview Worker.
 export const IMAGE_EXTENSIONS = ['jpg', 'png', 'gif'] as const;
 export const MEDIA_EXTENSIONS = [...IMAGE_EXTENSIONS, 'mp4'] as const;
+export const AUDIO_INPUT_EXTENSIONS = ['mp3', 'm4a', 'wav', 'flac', 'ogg', 'opus'] as const;
 export type ImageExtension = (typeof IMAGE_EXTENSIONS)[number];
 export type MediaExtension = (typeof MEDIA_EXTENSIONS)[number];
 
@@ -28,8 +29,13 @@ export const DEFAULT_VIDEO_LIMITS: VideoLimits = {
     timeoutSeconds: 600,
 };
 
+export function isAudioInputPath(path: string): boolean {
+    const extension = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+    return path.includes('.') && (AUDIO_INPUT_EXTENSIONS as readonly string[]).includes(extension);
+}
+
 export interface ProcessedMedia {
-    readonly kind: 'image' | 'video';
+    readonly kind: 'image' | 'video' | 'audio';
     readonly inputPath: string;
     readonly outputPath: string;
     readonly extension: MediaExtension;

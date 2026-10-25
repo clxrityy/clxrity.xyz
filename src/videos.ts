@@ -8,10 +8,10 @@ import sharp from 'sharp';
 import { CliError, UnsupportedImageError, UsageError } from './errors.js';
 import { DEFAULT_VIDEO_LIMITS, MEDIA_MIME_TYPES, type ProcessedMedia, type VideoLimits } from './media-types.js';
 
-const SOFTWARE_MARKER = 'clxrity-img';
-const GENERIC_VIDEO_HANDLER = 'VideoHandler';
-const GENERIC_AUDIO_HANDLER = 'SoundHandler';
-const GENERIC_LANGUAGE = 'und';
+export const SOFTWARE_MARKER = 'clxrity-img';
+export const GENERIC_VIDEO_HANDLER = 'VideoHandler';
+export const GENERIC_AUDIO_HANDLER = 'SoundHandler';
+export const GENERIC_LANGUAGE = 'und';
 const GENERIC_VENDOR_ID = '[0][0][0][0]';
 const MAX_PIXELS_PER_FRAME = 33_177_600;
 const MAX_FRAME_RATE = 120;
@@ -34,19 +34,19 @@ const HDR_OR_DOLBY_SIDE_DATA_TOKENS = [
     'hdr',
 ];
 
-interface FfprobeResult {
+export interface FfprobeResult {
     readonly streams?: ReadonlyArray<FfprobeStream>;
     readonly format?: FfprobeFormat;
     readonly chapters?: ReadonlyArray<unknown>;
 }
 
-interface FfprobeFormat {
+export interface FfprobeFormat {
     readonly format_name?: string;
     readonly duration?: string;
     readonly tags?: Record<string, string>;
 }
 
-interface FfprobeStream {
+export interface FfprobeStream {
     readonly codec_type?: string;
     readonly codec_name?: string;
     readonly width?: number;
@@ -55,6 +55,8 @@ interface FfprobeStream {
     readonly r_frame_rate?: string;
     readonly duration?: string;
     readonly pix_fmt?: string;
+    readonly channels?: number;
+    readonly sample_rate?: string;
     readonly color_transfer?: string;
     readonly disposition?: Record<string, number>;
     readonly tags?: Record<string, string>;
@@ -76,7 +78,7 @@ interface NormalizedVideoProfile {
     readonly duration: number;
 }
 
-interface Deadline {
+export interface Deadline {
     readonly expiresAtMs: number;
     readonly timeoutSeconds: number;
 }
@@ -164,7 +166,7 @@ export async function processVideo(input: string, overrides: Partial<VideoLimits
     }
 }
 
-function resolveVideoLimits(overrides: Partial<VideoLimits>): VideoLimits {
+export function resolveVideoLimits(overrides: Partial<VideoLimits>): VideoLimits {
     const limits: VideoLimits = { ...DEFAULT_VIDEO_LIMITS, ...overrides };
     const values = [limits.maxBytes, limits.maxDurationSeconds, limits.timeoutSeconds];
     if (values.some((value) => typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0)) {
@@ -178,7 +180,7 @@ function resolveVideoLimits(overrides: Partial<VideoLimits>): VideoLimits {
     return limits;
 }
 
-async function resolveInputPath(inputValue: string): Promise<string> {
+export async function resolveInputPath(inputValue: string): Promise<string> {
     const expanded = expandHomeDirectory(inputValue);
     const absolute = resolve(process.cwd(), expanded);
     try {
@@ -200,7 +202,7 @@ function expandHomeDirectory(value: string): string {
     return value;
 }
 
-async function probeMedia(path: string, deadline: Deadline): Promise<FfprobeResult> {
+export async function probeMedia(path: string, deadline: Deadline, format = 'mov'): Promise<FfprobeResult> {
     const result = await runProcess('ffprobe', [
         '-v', 'error',
         '-hide_banner',
@@ -209,11 +211,11 @@ async function probeMedia(path: string, deadline: Deadline): Promise<FfprobeResu
         '-show_chapters',
         '-of', 'json',
         '-protocol_whitelist', 'file,pipe',
-        '-f', 'mov',
-        '-enable_drefs', '0',
-        '-use_absolute_path', '0',
+        '-f', format,
+        // Private mov demuxer options are rejected by other demuxers.
+        ...(format === 'mov' ? ['-enable_drefs', '0', '-use_absolute_path', '0'] : []),
         path,
-    ], deadline, 'probing video metadata');
+    ], deadline, 'probing media metadata');
 
     try {
         const parsed = JSON.parse(result.stdout) as unknown;
@@ -437,7 +439,7 @@ function validateNormalizedProbe(
     return { width, height, duration };
 }
 
-function validateNormalizedStreamTags(tags: Record<string, string>, scope: 'video' | 'audio', expectedHandlerName: string): void {
+export function validateNormalizedStreamTags(tags: Record<string, string>, scope: 'video' | 'audio', expectedHandlerName: string): void {
     validateTagAllowlist(tags, new Set(['language', 'handler_name', 'vendor_id', 'encoder']), `${scope} stream`);
 
     const handlerName = (tags.handler_name ?? '').trim();
@@ -461,7 +463,7 @@ function validateNormalizedStreamTags(tags: Record<string, string>, scope: 'vide
     }
 }
 
-function validateTagAllowlist(tags: Record<string, string>, allowedKeys: ReadonlySet<string>, scope: string): void {
+export function validateTagAllowlist(tags: Record<string, string>, allowedKeys: ReadonlySet<string>, scope: string): void {
     const forbiddenKeys = new Set([
         'title',
         'artist',
@@ -504,7 +506,7 @@ function selectPrimaryVideoStream(streams: ReadonlyArray<FfprobeStream>): Ffprob
     return streams.find((stream) => stream.codec_type === 'video' && stream.disposition?.attached_pic !== 1);
 }
 
-function readPositiveInteger(value: number | undefined, label: string): number {
+export function readPositiveInteger(value: number | undefined, label: string): number {
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
         throw new UnsupportedImageError(`Could not determine a valid ${label}.`);
     }
@@ -512,7 +514,7 @@ function readPositiveInteger(value: number | undefined, label: string): number {
     return value;
 }
 
-function readDurationSeconds(value: string | undefined): number | undefined {
+export function readDurationSeconds(value: string | undefined): number | undefined {
     if (!value) {
         return undefined;
     }
@@ -562,11 +564,11 @@ function findHdrOrDolbyVisionSideData(stream: FfprobeStream): string | undefined
     return undefined;
 }
 
-function isDefinedNumber(value: number | undefined): value is number {
+export function isDefinedNumber(value: number | undefined): value is number {
     return typeof value === 'number' && Number.isFinite(value);
 }
 
-function maxDefinedNumber(values: ReadonlyArray<number | undefined>): number | undefined {
+export function maxDefinedNumber(values: ReadonlyArray<number | undefined>): number | undefined {
     let result: number | undefined;
     for (const value of values) {
         if (!isDefinedNumber(value)) {
@@ -634,7 +636,7 @@ async function transcodeVideo(
     ], deadline, 'normalizing video');
 }
 
-async function verifyNormalizedDecodability(outputPath: string, hasAudio: boolean, deadline: Deadline): Promise<void> {
+export async function verifyNormalizedDecodability(outputPath: string, hasAudio: boolean, deadline: Deadline): Promise<void> {
     await runProcess('ffmpeg', [
         '-hide_banner',
         '-loglevel', 'error',
@@ -654,7 +656,7 @@ async function verifyNormalizedDecodability(outputPath: string, hasAudio: boolea
     ], deadline, 'verifying normalized output decodability');
 }
 
-async function generatePoster(
+export async function generatePoster(
     outputPath: string,
     temporaryDirectory: string,
     durationSeconds: number,
@@ -718,7 +720,7 @@ async function generatePoster(
     };
 }
 
-function createDeadline(timeoutSeconds: number): Deadline {
+export function createDeadline(timeoutSeconds: number): Deadline {
     return {
         expiresAtMs: Date.now() + timeoutSeconds * 1_000,
         timeoutSeconds,
@@ -734,7 +736,7 @@ function getRemainingMilliseconds(deadline: Deadline, description: string): numb
     return Math.max(1, Math.min(MAX_TIMEOUT_MS, Math.floor(remaining)));
 }
 
-async function runProcess(
+export async function runProcess(
     executable: string,
     args: ReadonlyArray<string>,
     deadline: Deadline,
@@ -824,7 +826,7 @@ async function runProcess(
         });
 
         if (spawnError?.code === 'ENOENT') {
-            throw new UsageError(`Missing required executable: ${executable}. Install ffmpeg and ffprobe to process video uploads.`);
+            throw new UsageError(`Missing required executable: ${executable}. Install ffmpeg and ffprobe to process video and audio uploads.`);
         }
 
         if (spawnError) {
@@ -844,7 +846,7 @@ async function runProcess(
         }
 
         if (completion.code !== 0) {
-            throw new UnsupportedImageError(`Video processing failed while ${description}.`);
+            throw new UnsupportedImageError(`Media processing failed while ${description}.`);
         }
 
         return { stdout, stderr };

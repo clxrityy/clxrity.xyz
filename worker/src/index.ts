@@ -19,7 +19,7 @@ export interface Env {
 }
 
 interface PreviewData {
-    readonly kind: 'image' | 'video';
+    readonly kind: 'image' | 'video' | 'audio';
     readonly color: string | null;
     readonly title: string;
     readonly description: string;
@@ -27,6 +27,7 @@ interface PreviewData {
     readonly height?: number;
     readonly duration?: number;
     readonly posterKey?: string;
+    readonly artist?: string;
 }
 
 const SHARE_PREFIX = '/s/';
@@ -37,6 +38,7 @@ const STATIC_STYLE = [
     'body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background: #0b0d12; color: #f5f7ff; }',
     'main { max-width: 920px; margin: 0 auto; padding: 2rem 1rem 3rem; }',
     'h1 { margin: 0 0 1rem; font-size: 1.4rem; line-height: 1.3; }',
+    '.artist { margin: -0.5rem 0 1rem; opacity: 0.8; }',
     'p { margin: 0 0 1rem; line-height: 1.5; }',
     'figure { margin: 0; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.05); }',
     'img, video { display: block; width: 100%; max-height: 75vh; object-fit: contain; background: #000; }',
@@ -85,7 +87,9 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
                 return createTextResponse(422, 'Unprocessable Metadata', headOnly);
             }
 
-            if (!decoded || decoded.kind !== mediaKind) {
+            // Audio is stored as an MP4 (waveform video), so its key looks like a video.
+            const kindMatchesKey = decoded?.kind === mediaKind || (decoded?.kind === 'audio' && mediaKind === 'video');
+            if (!decoded || !kindMatchesKey) {
                 return createTextResponse(422, 'Unprocessable Metadata', headOnly);
             }
 
@@ -98,11 +102,12 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
                 height: decoded.height,
                 ...(decoded.duration !== undefined ? { duration: decoded.duration } : {}),
                 ...(decoded.posterKey !== undefined ? { posterKey: decoded.posterKey } : {}),
+                ...(decoded.artist !== undefined ? { artist: decoded.artist } : {}),
             };
         }
 
         let posterUrl: string | undefined;
-        if (preview.kind === 'video' && preview.posterKey && isPosterKey(preview.posterKey)) {
+        if (preview.kind !== 'image' && preview.posterKey && isPosterKey(preview.posterKey)) {
             const posterHead = await env.MEDIA_BUCKET.head(preview.posterKey);
             if (posterHead) posterUrl = `${origin}/${preview.posterKey}`;
         }
@@ -187,8 +192,10 @@ function renderPreviewHtml(input: {
         metadata.push(`<meta name="twitter:title" content="${escapedTitle}">`);
     }
 
-    if (input.preview.description.trim() !== '') {
-        const escapedDescription = escapeHtml(input.preview.description);
+    const artist = input.preview.artist?.trim() ?? '';
+    const summary = [artist, input.preview.description.trim()].filter((part) => part !== '').join(' — ');
+    if (summary !== '') {
+        const escapedDescription = escapeHtml(summary);
         metadata.push(`<meta property="og:description" content="${escapedDescription}">`);
         metadata.push(`<meta name="twitter:description" content="${escapedDescription}">`);
     }
@@ -210,6 +217,9 @@ function renderPreviewHtml(input: {
             metadata.push(`<meta property="og:video:width" content="${String(input.preview.width)}">`);
             metadata.push(`<meta property="og:video:height" content="${String(input.preview.height)}">`);
         }
+        if (input.preview.kind === 'audio' && input.preview.duration) {
+            metadata.push(`<meta property="video:duration" content="${String(Math.ceil(input.preview.duration))}">`);
+        }
         if (input.posterUrl) {
             metadata.push(`<meta property="og:image" content="${escapeHtml(input.posterUrl)}">`);
             metadata.push('<meta property="og:image:type" content="image/jpeg">');
@@ -223,6 +233,8 @@ function renderPreviewHtml(input: {
 
     const heading = input.preview.title.trim() !== '' ? `<h1>${escapeHtml(input.preview.title)}</h1>` : '<h1>Media preview</h1>';
     const description = input.preview.description.trim() !== '' ? `<p>${escapeHtml(input.preview.description)}</p>` : '';
+    const artistLine = artist !== '' ? `<p class="artist">${escapeHtml(artist)}</p>` : '';
+    const durationLine = input.preview.kind === 'audio' && input.preview.duration ? `<p>${formatDuration(input.preview.duration)}</p>` : '';
 
     return [
         '<!doctype html>',
@@ -238,6 +250,8 @@ function renderPreviewHtml(input: {
         '<body>',
         '<main>',
         heading,
+        artistLine,
+        durationLine,
         description,
         `<figure>${mediaElement}</figure>`,
         '<p class="links">',
@@ -248,6 +262,14 @@ function renderPreviewHtml(input: {
         '</body>',
         '</html>',
     ].join('');
+}
+
+function formatDuration(seconds: number): string {
+    const total = Math.round(seconds);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const rest = String(total % 60).padStart(2, '0');
+    return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 }
 
 function escapeHtml(value: string): string {

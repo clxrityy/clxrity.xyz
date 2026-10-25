@@ -163,3 +163,37 @@ describe('embed metadata encoding/decoding', () => {
         })).not.toThrow();
     });
 });
+
+describe('audio embed records', () => {
+    const audioRecord: EmbedRecord = {
+        version: 1,
+        kind: 'audio',
+        color: '#5865F2',
+        title: 'Song',
+        description: '',
+        width: 1280,
+        height: 720,
+        duration: 30.5,
+        posterKey: '_previews/01234567-89ab-cdef-0123-456789abcdef.jpg',
+        artist: 'Artist 🎵',
+    };
+
+    it('round-trips an audio record', () => {
+        expect(decodeEmbedMetadata(encodeEmbedMetadata(audioRecord))).toEqual(audioRecord);
+    });
+
+    it('requires artist, duration and a safe poster for audio, and bans artist elsewhere', () => {
+        const { artist: _artist, ...withoutArtist } = audioRecord;
+        expectDecodeFailure(withoutArtist);
+        expectDecodeFailure({ ...audioRecord, duration: undefined });
+        expectDecodeFailure({ ...audioRecord, posterKey: '_previews/../x.jpg' });
+        expectDecodeFailure({ ...audioRecord, artist: 'x'.repeat(129) });
+        expectDecodeFailure({ version: 1, kind: 'image', color: null, title: '', description: '', width: 1, height: 1, artist: 'nope' });
+        expectDecodeFailure({ ...audioRecord, kind: 'podcast' });
+    });
+
+    it('limits artist text to 128 UTF-8 bytes', () => {
+        expect(validateEmbedText('🙂'.repeat(32), 'artist')).toHaveLength(64);
+        expect(() => validateEmbedText('🙂'.repeat(33), 'artist')).toThrow(/128 UTF-8 bytes or fewer/);
+    });
+});

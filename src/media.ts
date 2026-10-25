@@ -1,13 +1,18 @@
 import { extname } from 'node:path';
 
+import { processAudio } from './audio.js';
 import { processImage } from './images.js';
-import { type ProcessedMedia, type VideoLimits } from './media-types.js';
+import { isAudioInputPath, type ProcessedMedia, type VideoLimits } from './media-types.js';
 import { processVideo } from './videos.js';
 
 export async function processMedia(input: string, limits: Partial<VideoLimits> = {}): Promise<ProcessedMedia> {
     const extension = extname(input).toLowerCase();
     if (extension === '.mov' || extension === '.mp4') {
         return processVideo(input, limits);
+    }
+
+    if (isAudioInputPath(input)) {
+        return processAudio(input, limits);
     }
 
     const image = await processImage(input);

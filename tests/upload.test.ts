@@ -157,6 +157,38 @@ describe('upload collision and cleanup orchestration', () => {
         mocks.generate.mockReturnValue('randomID.mp4');
     }
 
+    async function useAudio(): Promise<void> {
+        await useVideo();
+        mocks.process.mockResolvedValue({ ...(await mocks.process()), kind: 'audio', width: 1280, height: 720 });
+    }
+
+    it('requires an explicit --title for audio before reading credentials or processing', async () => {
+        for (const options of [{}, { title: '' }, { title: '   ' }]) {
+            await expect(runUploadCommand('song.MP3', undefined, command, options)).rejects.toThrow(/require --title/);
+        }
+        expect(mocks.config).not.toHaveBeenCalled();
+        expect(mocks.process).not.toHaveBeenCalled();
+    });
+
+    it('rejects --artist for non-audio uploads and over-long artists before processing', async () => {
+        await expect(runUploadCommand('photo.png', undefined, command, { artist: 'Someone' })).rejects.toThrow(/only to audio/);
+        await expect(runUploadCommand('song.flac', undefined, command, { title: 'T', artist: 'x'.repeat(129) })).rejects.toThrow(/128 UTF-8 bytes/);
+        expect(mocks.process).not.toHaveBeenCalled();
+    });
+
+    it('stores audio as a title+artist record, using the configured artist unless overridden', async () => {
+        await useAudio();
+        mocks.config.mockResolvedValue({ publicBaseUrl: 'https://images.example.test', audioDefaults: { artist: 'Configured' } });
+        await runUploadCommand('song.m4a', undefined, command, { title: 'Song' });
+        const media = mocks.upload.mock.calls.at(-1)![0] as UploadInput;
+        expect(decodeEmbedMetadata(media.metadata)).toMatchObject({ kind: 'audio', title: 'Song', artist: 'Configured', duration: 1, width: 1280, height: 720 });
+
+        await runUploadCommand('song.m4a', undefined, command, { title: 'Song', artist: '' });
+        expect(decodeEmbedMetadata((mocks.upload.mock.calls.at(-1)![0] as UploadInput).metadata)?.artist).toBe('');
+        await runUploadCommand('song.m4a', undefined, command, { title: 'Song', artist: 'Override' });
+        expect(decodeEmbedMetadata((mocks.upload.mock.calls.at(-1)![0] as UploadInput).metadata)?.artist).toBe('Override');
+    });
+
     it('publishes a generation-owned poster before the video metadata that references it', async () => {
         await useVideo();
         await runUploadCommand('source.mov', undefined, command, {});

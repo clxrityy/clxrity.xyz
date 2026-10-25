@@ -4,14 +4,16 @@ import { createReadStream } from 'node:fs';
 import type { Command } from 'commander';
 
 import { loadConfig } from '../config.js';
-import { encodeEmbedMetadata, resolveEmbedStyle, type EmbedFlags, type EmbedRecord } from '../embeds.js';
+import { encodeEmbedMetadata, resolveEmbedStyle, validateEmbedText, type EmbedFlags, type EmbedRecord } from '../embeds.js';
 import { UploadConflictError, UploadOutcomeUnknownError, UsageError } from '../errors.js';
 import { processMedia } from '../media.js';
+import { isAudioInputPath } from '../media-types.js';
 import { buildShareUrl, createGeneratedKey, normalizeRequestedName } from '../names.js';
 import { ownedPosterKey, R2Storage, type UploadInput } from '../storage.js';
 
 export interface UploadCommandOptions extends EmbedFlags {
     readonly force?: boolean;
+    readonly artist?: string;
 }
 
 export async function runUploadCommand(filePath: string, requestedName: string | undefined, command: Command, options: UploadCommandOptions): Promise<void> {
@@ -21,6 +23,14 @@ export async function runUploadCommand(filePath: string, requestedName: string |
     if (requestedName !== undefined) normalizeRequestedName(requestedName, 'png');
     // Fail on malformed flags before reading credentials or processing a file.
     resolveEmbedStyle(undefined, options);
+    const audioInput = isAudioInputPath(filePath);
+    if (audioInput && (options.title === undefined || options.title.trim() === '')) {
+        throw new UsageError('Audio uploads require --title "<text>"; configured defaults do not apply.');
+    }
+    if (!audioInput && options.artist !== undefined) {
+        throw new UsageError('--artist applies only to audio uploads.');
+    }
+    if (options.artist !== undefined) validateEmbedText(options.artist, 'artist');
     const config = await loadConfig({ configPath: command.optsWithGlobals<{ config?: string }>().config });
     const style = resolveEmbedStyle(config.embedDefaults, options);
     const processed = await processMedia(filePath, config.videoLimits);
@@ -37,6 +47,7 @@ export async function runUploadCommand(filePath: string, requestedName: string |
             ...style, version: 1, kind: processed.kind, width: processed.width, height: processed.height,
             ...(processed.duration !== undefined ? { duration: processed.duration } : {}),
             ...(posterKey ? { posterKey } : {}),
+            ...(processed.kind === 'audio' ? { artist: validateEmbedText(options.artist ?? config.audioDefaults?.artist ?? '', 'artist') } : {}),
         };
         const metadata = encodeEmbedMetadata(record);
         storage = new R2Storage(config);

@@ -229,6 +229,7 @@ describe('compiled CLI against loopback S3', () => {
             return {
                 id: key,
                 key,
+                kind: key.endsWith('.mp4') ? decodeEmbedMetadata(object.customMetadata)?.kind ?? 'video' : 'image',
                 url: `${publicBaseUrl}/${key}`,
                 shareUrl: `${publicBaseUrl}/s/${key}`,
                 size: object.body.length,
@@ -423,6 +424,8 @@ describe('compiled CLI against loopback S3', () => {
             { args: ['upload', 'source image.png', 'bad name'], message: /media names/i },
             { args: ['remove', '../escape.png', '--yes'], message: /media IDs|media identifiers/i },
             { args: ['upload', 'source image.png', '--color', 'url(evil)'], message: /color must/i },
+            { args: ['upload', 'song.mp3'], message: /require --title/i },
+            { args: ['upload', 'source image.png', '--artist', 'Someone'], message: /only to audio/i },
         ];
         for (const testCase of cases) {
             const result = await cli('--config', missingConfig, ...testCase.args);
@@ -564,5 +567,33 @@ describe('compiled CLI against loopback S3', () => {
         expect(objects.has('clip.mp4')).toBe(false);
         expect(objects.has(newPoster)).toBe(false);
         await expectList(['clip.png']);
+    }, 120_000);
+
+    it('uploads audio as a scrubbed waveform MP4 with title and artist, and removes its poster', async () => {
+        await ensureVideoTooling();
+        const sourcePath = join(cwd, 'private-song.mp3');
+        const marker = 'CLI_PRIVATE_AUDIO_METADATA';
+        await runExternal('ffmpeg', [
+            '-hide_banner', '-loglevel', 'error', '-y',
+            '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '1',
+            '-c:a', 'libmp3lame', '-metadata', `title=${marker}`, '-metadata', `artist=${marker}`,
+            sourcePath,
+        ], 30_000);
+
+        failure(await cli('--config', configPath, 'upload', sourcePath, 'song'), /require --title/i);
+        expect(requests).toEqual([]);
+
+        const result = await uploadViaConfig(configPath, sourcePath, ['song', '--title', 'My song', '--artist', 'Me'], 60_000);
+        expect(result).toEqual({ key: 'song.mp4', shareUrl: `${publicBaseUrl}/s/song.mp4`, rawUrl: `${publicBaseUrl}/song.mp4` });
+        const stored = objects.get('song.mp4')!;
+        expect(stored.contentType).toBe('video/mp4');
+        expect(stored.body.includes(Buffer.from(marker))).toBe(false);
+        const record = decodeEmbedMetadata(stored.customMetadata)!;
+        expect(record).toMatchObject({ kind: 'audio', title: 'My song', artist: 'Me', width: 1280, height: 720 });
+        expect(objects.get(record.posterKey!)).toMatchObject({ contentType: 'image/jpeg', uploadId: stored.uploadId });
+        await expectList(['song.mp4']);
+
+        success(await cli('--config', configPath, 'remove', 'song.mp4', '--yes'));
+        expect(objects.size).toBe(0);
     }, 120_000);
 });

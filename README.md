@@ -1,6 +1,6 @@
 # img.clxrity.xyz
 
-Standalone Node 24+ CLI for uploading, listing, and deleting publicly hosted images and videos, backed by Cloudflare R2. A small read-only Cloudflare Worker supplies rich share-link previews; raw media remains served directly by R2.
+Standalone Node 24+ CLI for uploading, listing, and deleting publicly hosted images, videos, and audio, backed by Cloudflare R2. A small read-only Cloudflare Worker supplies rich share-link previews; raw media remains served directly by R2.
 
 **The media is public.** Removing file metadata does not anonymize visible/audio content, your chosen public filename, or the server's upload time.
 
@@ -19,6 +19,7 @@ after a [global install](#global-install), the same commands become:
 clxrity-img upload ~/path/to/image
 clxrity-img upload ~/Movies/clip.mov clip --color coral --title coral --description
 clxrity-img upload ~/Movies/clip.mp4 --color
+clxrity-img upload ~/Music/song.flac song --title "My song" --artist "Me"
 clxrity-img list --limit 10
 clxrity-img remove sunset.jpg
 ```
@@ -44,6 +45,9 @@ Raw: https://img.clxrity.xyz/clip.mp4
 | `--title "My title"` | replace the title; `--title ""` clears a configured title |
 | `--description "My description"` | replace the description |
 | `--description` / `--description ""` | clear a configured description |
+| `--artist "Name"` | audio only: artist shown on the preview page; `--artist ""` clears the configured default |
+
+`--title` is **required** for audio; a configured default title does not satisfy it.
 
 ### User config
 
@@ -66,6 +70,9 @@ example:
     "title": "",
     "description": ""
   },
+  "audioDefaults": {
+    "artist": ""
+  },
   "videoLimits": {
     "maxBytes": 104857600,
     "maxDurationSeconds": 600,
@@ -81,7 +88,7 @@ chmod 600 ~/.config/clxrity-img/config.json
 
 ### Listing
 
-`list` shows the latest 20 objects by default. Use `--limit N`, `--all`, `--prefix sunset`, or `--json`. `--all` and `--limit` are mutually exclusive. text times include the timezone; JSON uses UTC ISO timestamps. the displayed filename is the authoritative removable ID (including its extension).
+`list` shows the latest 20 objects by default. Use `--limit N`, `--all`, `--prefix sunset`, or `--json`. `--all` and `--limit` are mutually exclusive. each item shows its kind (`image`, `video`, or `audio`); `.mp4` items cost one extra metadata request each, because audio and video share that extension. text times include the timezone; JSON uses UTC ISO timestamps. the displayed filename is the authoritative removable ID (including its extension).
 
 ### Supported inputs
 
@@ -101,6 +108,18 @@ brew install ffmpeg
 - preserve resolution, orientation, aspect, frame rate, and audio, except padding odd dimensions for codec compatibility. encoding is lossy; no automatic downscaling or silent truncation.
 - remove source global/stream descriptive tags, author/device/location/dates, chapters, attachments, telemetry/timecode and extra streams. only a generic `clxrity-img` software/encoder marker is added; structural codec/timing/color fields remain necessary.
 - each video receives a scrubbed JPEG poster. preview title/description/color stay in object metadata, not in the file.
+
+</details>
+
+<details>
+  <summary>audio</summary>
+
+- requires the same FFmpeg/FFprobe install as video.
+- MP3, M4A (AAC/ALAC), WAV (PCM), FLAC, OGG (Vorbis/Opus/FLAC) and Opus input. file contents must match the extension; files containing real video are rejected (use a video upload).
+- **the raw URL is a video, not an audio file.** every upload is rendered to a 1280x720 H.264/AAC `.mp4` so Discord and similar services play it inline. the picture is the file's own waveform; the portion already played is highlighted as playback progresses. the stored audio is lossy AAC (192 kbps; surround is downmixed to stereo and rates above 48 kHz are resampled).
+- same limits as video: **100 MiB**, **10 minutes**, **10-minute** processing timeout (`videoLimits`).
+- all source tags, cover art, and chapters are removed. title and artist are stored only in object metadata (never in the file) and shown on the preview page. the preview poster is a still of the waveform.
+- deploy the updated Worker **before** uploading audio; older Workers answer `422` for audio previews.
 
 </details>
 

@@ -1,6 +1,6 @@
 # Preview Worker (`/s/*`)
 
-This Worker renders read-only share pages for canonical media keys on `/s/<key>`.
+This Worker renders read-only share pages for canonical media keys on `/s/<key>`. Audio uploads are stored as `.mp4` (waveform video) with `kind: "audio"` metadata, which this Worker must understand before audio is uploaded.
 
 ## Scope
 

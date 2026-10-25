@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse } from 'dotenv';
 
-import { DEFAULT_EMBED_STYLE, resolveEmbedStyle, type EmbedStyle } from './embeds.js';
+import { DEFAULT_EMBED_STYLE, resolveEmbedStyle, validateEmbedText, type EmbedStyle } from './embeds.js';
 import { ConfigError, UsageError } from './errors.js';
 import { DEFAULT_VIDEO_LIMITS, type VideoLimits } from './media-types.js';
 
@@ -17,7 +17,12 @@ export interface AppConfig {
     readonly r2Bucket: string;
     readonly publicBaseUrl: string;
     readonly embedDefaults?: EmbedStyle;
+    readonly audioDefaults?: AudioDefaults;
     readonly videoLimits?: VideoLimits;
+}
+
+export interface AudioDefaults {
+    readonly artist: string;
 }
 
 interface ConfigFileValues {
@@ -28,6 +33,7 @@ interface ConfigFileValues {
     readonly r2Bucket?: string | undefined;
     readonly publicBaseUrl?: string | undefined;
     readonly embedDefaults?: Partial<EmbedStyle> | undefined;
+    readonly audioDefaults?: Partial<AudioDefaults> | undefined;
     readonly videoLimits?: Partial<VideoLimits> | undefined;
 }
 
@@ -50,6 +56,7 @@ export async function loadConfig(options: { configPath?: string | undefined } = 
     const r2Bucket = readFirstDefined(process.env.R2_BUCKET, fileValues?.r2Bucket, development.R2_BUCKET);
     const publicBaseUrl = normalizeUrl(readFirstDefined(process.env.PUBLIC_BASE_URL, fileValues?.publicBaseUrl, development.PUBLIC_BASE_URL) ?? DEFAULT_PUBLIC_BASE_URL, 'PUBLIC_BASE_URL');
     const embedDefaults = resolveEmbedDefaults(fileValues?.embedDefaults, development);
+    const audioDefaults = resolveAudioDefaults(fileValues?.audioDefaults, development);
     const videoLimits = { ...DEFAULT_VIDEO_LIMITS, ...fileValues?.videoLimits };
 
     if (!r2Endpoint) {
@@ -80,6 +87,7 @@ export async function loadConfig(options: { configPath?: string | undefined } = 
         r2Bucket,
         publicBaseUrl,
         embedDefaults,
+        audioDefaults,
         videoLimits,
     };
 }
@@ -156,6 +164,7 @@ async function readConfigFile(configPath: string, required: boolean): Promise<Co
         r2Bucket: readString(object.r2Bucket ?? object.R2_BUCKET),
         publicBaseUrl: readString(object.publicBaseUrl ?? object.PUBLIC_BASE_URL),
         embedDefaults: readEmbedDefaults(object.embedDefaults),
+        audioDefaults: readAudioDefaults(object.audioDefaults),
         videoLimits: readVideoLimits(object.videoLimits),
     };
 }
@@ -174,6 +183,23 @@ function resolveEmbedDefaults(file: Partial<EmbedStyle> | undefined, development
         if (error instanceof UsageError) throw new ConfigError(`Invalid embed defaults. ${error.message}`);
         throw error;
     }
+}
+
+function resolveAudioDefaults(file: Partial<AudioDefaults> | undefined, development: Readonly<Record<string, string>>): AudioDefaults {
+    const artist = process.env.AUDIO_ARTIST ?? file?.artist ?? development.AUDIO_ARTIST ?? '';
+    try {
+        return { artist: validateEmbedText(artist, 'artist') };
+    } catch (error) {
+        if (error instanceof UsageError) throw new ConfigError(`Invalid audio defaults. ${error.message}`);
+        throw error;
+    }
+}
+
+function readAudioDefaults(value: unknown): Partial<AudioDefaults> | undefined {
+    if (value === undefined) return undefined;
+    const { artist } = readNestedObject(value, 'audioDefaults');
+    if (artist !== undefined && typeof artist !== 'string') throw new ConfigError('audioDefaults.artist must be a string.');
+    return artist !== undefined ? { artist } : {};
 }
 
 function readEmbedDefaults(value: unknown): Partial<EmbedStyle> | undefined {

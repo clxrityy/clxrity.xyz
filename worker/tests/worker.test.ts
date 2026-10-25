@@ -285,4 +285,51 @@ describe('preview worker', () => {
         expect(invalid.status).toBe(404);
         expect(absent.status).toBe(404);
     });
+
+    describe('audio previews', () => {
+        const key = 'song0001.mp4';
+        const posterKey = '_previews/01234567-89ab-cdef-0123-456789abcdef.jpg';
+        const record: EmbedRecord = {
+            version: 1, kind: 'audio', color: '#5865F2', title: 'My <song>', description: 'Live take',
+            width: 1280, height: 720, duration: 205, posterKey, artist: 'Band & Co',
+        };
+
+        it('renders a playable video tag, artist, formatted duration and OG video tags', async () => {
+            const bucket = new FakeBucket();
+            bucket.setHead(key, { key, customMetadata: { [EMBED_METADATA_KEY]: makeEmbed(record) } });
+            bucket.setHead(posterKey, { key: posterKey });
+
+            const response = await handleRequest(request(`/s/${key}`), makeEnv(bucket));
+            const body = await response.text();
+
+            expect(response.status).toBe(200);
+            expect(body).toContain('<meta property="og:video" content="https://img.clxrity.xyz/song0001.mp4">');
+            expect(body).toContain('<meta property="og:video:type" content="video/mp4">');
+            expect(body).toContain(`<meta property="og:image" content="https://img.clxrity.xyz/${posterKey}">`);
+            expect(body).toContain('<meta property="video:duration" content="205">');
+            expect(body).toContain('<meta property="og:description" content="Band &amp; Co — Live take">');
+            expect(body).toContain('<p class="artist">Band &amp; Co</p>');
+            expect(body).toContain('<p>3:25</p>');
+            expect(body).toContain('<h1>My &lt;song&gt;</h1>');
+            expect(body).toContain('<video src="https://img.clxrity.xyz/song0001.mp4" controls');
+            expect(bucket.calls).toEqual([key, posterKey]);
+        });
+
+        it('rejects audio metadata on a non-mp4 key', async () => {
+            const bucket = new FakeBucket();
+            bucket.setHead('song0001.jpg', { key: 'song0001.jpg', customMetadata: { [EMBED_METADATA_KEY]: makeEmbed(record) } });
+            expect((await handleRequest(request('/s/song0001.jpg'), makeEnv(bucket))).status).toBe(422);
+        });
+
+        it('renders ordinary video previews without audio-only fields', async () => {
+            const bucket = new FakeBucket();
+            bucket.setHead('video0001.mp4', {
+                key: 'video0001.mp4',
+                customMetadata: { [EMBED_METADATA_KEY]: makeEmbed({ ...record, kind: 'video', artist: undefined } as unknown as EmbedRecord) },
+            });
+            const response = await handleRequest(request('/s/video0001.mp4'), makeEnv(bucket));
+            expect(response.status).toBe(200);
+            expect(await response.text()).not.toContain('class="artist"');
+        });
+    });
 });

@@ -15,7 +15,7 @@ async function main(): Promise<void> {
 
     program
         .name('clxrity-img')
-        .description('Upload, list, and delete images/videos hosted at img.clxrity.xyz via Cloudflare R2.')
+        .description('Upload, list, and delete images/videos/audio hosted at img.clxrity.xyz via Cloudflare R2.')
         .version(packageJson.version)
         .showHelpAfterError()
         .option('--config <path>', 'path to a JSON config file');
@@ -23,19 +23,20 @@ async function main(): Promise<void> {
     program
         .command('upload')
         .description('Upload media and print its share-page and direct-file URLs.')
-        .argument('<file>', 'path to an image, MOV, or MP4 file')
+        .argument('<file>', 'path to an image, MOV, MP4, or audio (MP3, M4A, WAV, FLAC, OGG, Opus) file')
         .argument('[name]', 'optional custom filename stem or filename')
         .option('--force', 'replace existing media at the same final filename')
         .option('--color [value]', 'override preview color (CSS name, blurple, #RGB, #RRGGBB); bare flag means transparent')
-        .option('--title <text>', 'override preview title for this upload; an empty string clears its default')
+        .option('--title <text>', 'override preview title for this upload (required for audio); an empty string clears its default')
         .option('--description [text]', 'override preview description for this upload; bare flag clears its default')
+        .option('--artist <text>', 'audio only: artist shown on the preview page (default: audioDefaults.artist); not written into the file')
         .action(async (file: string, name: string | undefined, options: UploadCommandOptions, command: Command) => {
             await runUploadCommand(file, name, command, options);
         });
 
     program
         .command('list')
-        .description('List uploaded images and videos.')
+        .description('List uploaded images, videos, and audio.')
         .option('--limit <number>', 'number of items to show (default: 20)', parseInteger)
         .option('--prefix <value>', 'only show objects whose key starts with this prefix')
         .option('--all', 'show all uploaded media')
