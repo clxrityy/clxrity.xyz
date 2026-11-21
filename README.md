@@ -6,6 +6,8 @@
   - A Discord bot for birthdays running on the edge.
 - [x] [img](https://github.com/clxrityy/clxrity.xyz/tree/hbd) - **[img.clxrity.xyz](https://img.clxrity.xyz/clxrity)**
   - CLI for uploading, listing, and deleting hosted images (w/ Cloudflare R2 bucket)
+- [x] <img src="https://clxrity.xyz/android-chrome-192x192.png" width="16" /> [dotfiles](https://github.com/clxrityy/dotfiles) - **[dotfiles.clxrity.xyz](https://dotfiles.clxrity.xyz)**
+  - My dotfiles to reproduce my OS environments in an instant.
 
 
 ##### OLD/ARCHIVE

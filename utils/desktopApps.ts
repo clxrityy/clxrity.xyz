@@ -43,5 +43,12 @@ export const desktopApps: DesktopApp[] = [
         link: "https://img.clxrity.xyz/clxrity.png",
         online: true,
         description: "My CLI image sharing platform"
+    },
+    {
+        name: "dotfiles",
+        icon: "https://clxrity.xyz/android-chrome-192x192.png",
+        link: "https://dotfiles.clxrity.xyz",
+        online: true,
+        description: "My dotfiles to reproduce my OS environments in an instant"
     }
 ];
