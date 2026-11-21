@@ -2,6 +2,6 @@ packages:
   - .
 
 allowBuilds:
-  '@tailwindcss/oxide': true
+  "@tailwindcss/oxide": true
   sharp: true
   unrs-resolver: true

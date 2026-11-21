@@ -14,41 +14,42 @@ export const desktopApps: DesktopApp[] = [
         icon: "https://wav.clxrity.xyz/android-chrome-192x192.png",
         link: "https://wav.clxrity.xyz",
         online: true,
-        description: "An audio sharing platform"
+        description: "An audio sharing platform",
     },
     {
         name: "os",
         icon: "https://os.clxrity.xyz/android-chrome-192x192.png",
         link: "https://os.clxrity.xyz",
         online: true,
-        description: "My custom operating system"
+        description: "My custom operating system",
     },
     {
         name: "hbd",
         icon: "https://hbd.clxrity.xyz/android-chrome-192x192.png",
         link: "https://hbd.clxrity.xyz",
         online: true,
-        description: "A Discord bot for managing birthdays"
+        description: "A Discord bot for managing birthdays",
     },
     {
         name: "mc",
         icon: "https://clxrity.xyz/android-chrome-192x192.png",
         link: "https://mc.clxrity.xyz",
         online: false,
-        description: "A Minecraft server"
+        description: "A Minecraft server",
     },
     {
         name: "img",
         icon: "https://img.clxrity.xyz/clxrity.png",
         link: "https://img.clxrity.xyz/clxrity.png",
         online: true,
-        description: "My CLI image sharing platform"
+        description: "My CLI image sharing platform",
     },
     {
         name: "dotfiles",
         icon: "https://clxrity.xyz/android-chrome-192x192.png",
         link: "https://dotfiles.clxrity.xyz",
         online: true,
-        description: "My dotfiles to reproduce my OS environments in an instant"
-    }
+        description:
+            "My dotfiles to reproduce my OS environments in an instant",
+    },
 ];

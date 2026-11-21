@@ -9,7 +9,6 @@
 - [x] <img src="https://clxrity.xyz/android-chrome-192x192.png" width="16" /> [dotfiles](https://github.com/clxrityy/dotfiles) - **[dotfiles.clxrity.xyz](https://dotfiles.clxrity.xyz)**
   - My dotfiles to reproduce my OS environments in an instant.
 
-
 ##### OLD/ARCHIVE
 
 - [x] <img src="https://wav.clxrity.xyz/android-chrome-192x192.png" width="16" /> [wav](https://github.com/clxityy/clxrity.xyz/tree/wav) - **[wav.clxrity.xyz](https://wav.clxrity.xyz)**

@@ -26,10 +26,14 @@
     --icon-margin: 12px;
     --icon-border-radius: 8px;
     --icon-border: 2px dashed rgba(255, 255, 255, 0.6);
-    --icon-hover-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.075) 100%);
+    --icon-hover-bg: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.1) 0%,
+        rgba(255, 255, 255, 0.075) 100%
+    );
     --icon-active-scale: 0.96;
     --icon-transition: transform 0.1s;
-    --font-family: 'VT323', 'Fira Mono', 'Menlo', monospace;
+    --font-family: "VT323", "Fira Mono", "Menlo", monospace;
     --font-size: 14px;
     --text-shadow: 2px 1px 1px #ddd;
     --desktop-bg-gradient: linear-gradient(180deg, #313131 0%, #494949 100%);
@@ -47,8 +51,6 @@
     }
 }
 
-
-
 .retro-desktop-bg {
     background: var(--desktop-bg-gradient);
     background-size: cover;
@@ -61,14 +63,19 @@
     overflow: hidden;
     /* Grid overlay */
     z-index: 0;
-    cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 32 32"><polygon points="0,0 0,32 6,26 12,32 14,30 8,24 14,18" fill="white" stroke="black" stroke-width="1"/></svg>') 0 0, auto;
+    cursor:
+        url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 32 32"><polygon points="0,0 0,32 6,26 12,32 14,30 8,24 14,18" fill="white" stroke="black" stroke-width="1"/></svg>')
+        0 0,
+        auto;
 }
 
 .retro-desktop-bg::before {
     content: "";
     position: absolute;
     inset: 0;
-    background-image: linear-gradient(rgba(255, 255, 255, 0.2) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.2) 1px, transparent 1px);
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.2) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.2) 1px, transparent 1px);
     background-size: 40px 40px;
     pointer-events: none;
     z-index: 1;
@@ -108,7 +115,7 @@
     background: var(--icon-hover-bg);
     border-color: rgba(255, 255, 255, 0.9);
     transform: scale(1.25);
-		cursor: pointer;
+    cursor: pointer;
 }
 
 .desktop-icon img {
@@ -127,7 +134,7 @@
 }
 
 .icon-label {
-    font-family: 'VT323', 'Fira Mono', 'Menlo', monospace;
+    font-family: "VT323", "Fira Mono", "Menlo", monospace;
     font-size: 16px;
     text-align: center;
     color: #000;

@@ -1,7 +1,7 @@
 import { desktopApps } from "../utils/desktopApps";
 import "../styles/retro-desktop.css";
 
-export const dynamic = 'force-static';
+export const dynamic = "force-static";
 
 export default function Loading() {
     // Show 4 loading app skeletons
@@ -9,7 +9,6 @@ export default function Loading() {
         <div className="retro-desktop-bg min-h-screen w-full flex flex-wrap items-start p-8 relative">
             <div className="desktop-icons flex flex-wrap">
                 {desktopApps.map((_, idx) => {
-
                     const appIdx = idx % desktopApps.length;
 
                     return (
