@@ -29,6 +29,8 @@ export interface UploadInput {
     readonly data: Uint8Array | Readable;
     readonly size?: number;
     readonly contentType: string;
+    /** `inline` (default) or `attachment` for files the browser should download. */
+    readonly contentDisposition?: 'inline' | 'attachment';
     readonly force: boolean;
     readonly metadata?: Readonly<Record<string, string>>;
     readonly uploadId?: string;
@@ -72,7 +74,7 @@ export class R2Storage {
                     Body: input.data,
                     ...(input.size !== undefined ? { ContentLength: input.size } : {}),
                     ContentType: input.contentType,
-                    ContentDisposition: 'inline',
+                    ContentDisposition: input.contentDisposition ?? 'inline',
                     CacheControl: 'no-store',
                     IfNoneMatch: input.force ? undefined : '*',
                     Metadata: metadata,

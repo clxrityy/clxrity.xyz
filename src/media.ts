@@ -1,20 +1,35 @@
-import { extname } from 'node:path';
-
 import { processAudio } from './audio.js';
+import { looksLikeImage, processFile, readHead } from './files.js';
 import { processImage } from './images.js';
-import { isAudioInputPath, type ProcessedMedia, type VideoLimits } from './media-types.js';
-import { processVideo } from './videos.js';
+import { classifyInputPath, type FileLimits, type ProcessedMedia, type VideoLimits } from './media-types.js';
+import { processVideo, resolveInputPath } from './videos.js';
 
-export async function processMedia(input: string, limits: Partial<VideoLimits> = {}): Promise<ProcessedMedia> {
-    const extension = extname(input).toLowerCase();
-    if (extension === '.mov' || extension === '.mp4') {
-        return processVideo(input, limits);
+export interface ProcessOptions {
+    readonly videoLimits?: Partial<VideoLimits>;
+    readonly fileLimits?: FileLimits;
+    /** Extension from the custom name; only honored for raw files. */
+    readonly fileExtension?: string;
+}
+
+export async function processMedia(input: string, options: ProcessOptions = {}): Promise<ProcessedMedia> {
+    const route = classifyInputPath(input);
+    if (route === 'video') return processVideo(input, options.videoLimits);
+    if (route === 'audio') return processAudio(input, options.videoLimits);
+    if (route === 'image' || await hasImageSignature(input)) return processAnyImage(input);
+    return processFile(input, options.fileLimits, options.fileExtension !== undefined ? { extension: options.fileExtension } : {});
+}
+
+async function hasImageSignature(input: string): Promise<boolean> {
+    const path = await resolveInputPath(input);
+    try {
+        return looksLikeImage(await readHead(path, 16));
+    } catch {
+        // Directories and unreadable paths get their specific error from processFile.
+        return false;
     }
+}
 
-    if (isAudioInputPath(input)) {
-        return processAudio(input, limits);
-    }
-
+async function processAnyImage(input: string): Promise<ProcessedMedia> {
     const image = await processImage(input);
     return {
         kind: 'image',

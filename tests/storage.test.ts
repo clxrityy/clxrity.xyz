@@ -162,7 +162,7 @@ describe('R2Storage with intercepted SDK sends', () => {
         send.mockResolvedValueOnce({
             Contents: [
                 { Key: 'photoLatest.jpg', Size: 77, LastModified: newer },
-                ...['folder/photo.png', 'photo.webp', 'photo.txt', 'photo.PNG', '.png', 'a.b.gif', ''].map((Key) => ({ Key, LastModified: newer })),
+                ...['folder/photo.png', 'photo.webp', 'photo.mov', 'photo.mp3', 'photo.TXT', 'photo.PNG', '.png', 'a.b.gif', ''].map((Key) => ({ Key, LastModified: newer })),
                 { Key: 'no-date.png' }, { LastModified: newer },
             ], IsTruncated: false
         });

@@ -160,8 +160,8 @@ describe('processMedia audio pipeline (real FFmpeg)', () => {
     it('enforces the size and duration limits', async () => {
         const sourcePath = join(directory, 'long.wav');
         await createAudio(sourcePath, 'wav', 3);
-        await expect(processMedia(sourcePath, { maxBytes: 100 })).rejects.toThrow(/file-size limit/);
-        await expect(processMedia(sourcePath, { maxDurationSeconds: 1 })).rejects.toThrow(/duration exceeds/);
+        await expect(processMedia(sourcePath, { videoLimits: { maxBytes: 100 } })).rejects.toThrow(/file-size limit/);
+        await expect(processMedia(sourcePath, { videoLimits: { maxDurationSeconds: 1 } })).rejects.toThrow(/duration exceeds/);
     });
 });
 

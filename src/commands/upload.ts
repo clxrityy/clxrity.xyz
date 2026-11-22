@@ -7,8 +7,8 @@ import { loadConfig } from '../config.js';
 import { encodeEmbedMetadata, resolveEmbedStyle, validateEmbedText, type EmbedFlags, type EmbedRecord } from '../embeds.js';
 import { UploadConflictError, UploadOutcomeUnknownError, UsageError } from '../errors.js';
 import { processMedia } from '../media.js';
-import { isAudioInputPath } from '../media-types.js';
-import { buildShareUrl, createGeneratedKey, normalizeRequestedName } from '../names.js';
+import { classifyInputPath } from '../media-types.js';
+import { buildShareUrl, createGeneratedKey, normalizeRequestedName, parseRequestedName } from '../names.js';
 import { ownedPosterKey, R2Storage, type UploadInput } from '../storage.js';
 
 export interface UploadCommandOptions extends EmbedFlags {
@@ -20,10 +20,13 @@ export async function runUploadCommand(filePath: string, requestedName: string |
     if (options.force && !requestedName) {
         throw new UsageError('--force requires a custom name. Randomly generated IDs never overwrite existing media.');
     }
-    if (requestedName !== undefined) normalizeRequestedName(requestedName, 'png');
+    const route = classifyInputPath(filePath);
+    // Media routes know their extension rule up front; raw files are checked after processing.
+    const requested = requestedName !== undefined ? parseRequestedName(requestedName) : undefined;
+    if (requestedName !== undefined && route !== undefined) normalizeRequestedName(requestedName, 'png');
     // Fail on malformed flags before reading credentials or processing a file.
     resolveEmbedStyle(undefined, options);
-    const audioInput = isAudioInputPath(filePath);
+    const audioInput = route === 'audio';
     if (audioInput && (options.title === undefined || options.title.trim() === '')) {
         throw new UsageError('Audio uploads require --title "<text>"; configured defaults do not apply.');
     }
@@ -33,7 +36,11 @@ export async function runUploadCommand(filePath: string, requestedName: string |
     if (options.artist !== undefined) validateEmbedText(options.artist, 'artist');
     const config = await loadConfig({ configPath: command.optsWithGlobals<{ config?: string }>().config });
     const style = resolveEmbedStyle(config.embedDefaults, options);
-    const processed = await processMedia(filePath, config.videoLimits);
+    const processed = await processMedia(filePath, {
+        ...(config.videoLimits ? { videoLimits: config.videoLimits } : {}),
+        ...(config.fileLimits ? { fileLimits: config.fileLimits } : {}),
+        ...(requested?.extension !== undefined ? { fileExtension: requested.extension.toLowerCase() } : {}),
+    });
     let storage: R2Storage | undefined;
     const uploadId = randomUUID();
     const posterKey = processed.poster ? `_previews/${uploadId}.jpg` : undefined;
@@ -44,7 +51,8 @@ export async function runUploadCommand(filePath: string, requestedName: string |
 
     try {
         const record: EmbedRecord = {
-            ...style, version: 1, kind: processed.kind, width: processed.width, height: processed.height,
+            ...style, version: 1, kind: processed.kind,
+            ...(processed.width !== undefined && processed.height !== undefined ? { width: processed.width, height: processed.height } : {}),
             ...(processed.duration !== undefined ? { duration: processed.duration } : {}),
             ...(posterKey ? { posterKey } : {}),
             ...(processed.kind === 'audio' ? { artist: validateEmbedText(options.artist ?? config.audioDefaults?.artist ?? '', 'artist') } : {}),
@@ -54,7 +62,7 @@ export async function runUploadCommand(filePath: string, requestedName: string |
         const attempts = requestedName ? 1 : 10;
         // A named replacement keeps the old thumbnail alive until the new media
         // and its metadata are committed together by the conditional/forced PUT.
-        const namedKey = requestedName ? normalizeRequestedName(requestedName, processed.extension) : undefined;
+        const namedKey = requestedName ? normalizeRequestedName(requestedName, processed.extension, processed.kind) : undefined;
         const previousPoster = options.force && namedKey ? ownedPosterKey(await storage.getObject(namedKey)) : undefined;
 
         if (posterKey && processed.poster) {
@@ -76,6 +84,7 @@ export async function runUploadCommand(filePath: string, requestedName: string |
             try {
                 rawUrl = await uploadFile(storage, processed.outputPath, {
                     key, size: processed.size, contentType: processed.contentType,
+                    ...(processed.contentDisposition ? { contentDisposition: processed.contentDisposition } : {}),
                     force: options.force ?? false, metadata, uploadId,
                 });
                 committed = true;

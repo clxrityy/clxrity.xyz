@@ -2,7 +2,7 @@
     "name": "img.clxrity.xyz",
     "version": "0.2.0",
     "private": true,
-    "description": "Private-metadata image/video upload CLI with rich previews, backed by Cloudflare R2.",
+    "description": "Private-metadata image/video/audio/file upload CLI with rich previews, backed by Cloudflare R2.",
     "type": "module",
     "bin": {
         "clxrity-img": "./dist/cli.js"

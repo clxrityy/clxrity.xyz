@@ -275,4 +275,39 @@ describe('upload collision and cleanup orchestration', () => {
         expect(mocks.deletePoster.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.upload.mock.invocationCallOrder.at(-1)!);
         expect(decodeEmbedMetadata(mocks.upload.mock.calls[1]![0].metadata)).toMatchObject({ title: '', description: '', color: '#5865F2' });
     });
+
+    async function useFile(extension = 'log', contentDisposition: 'inline' | 'attachment' = 'inline'): Promise<void> {
+        const outputPath = join(directory, 'file');
+        await writeFile(outputPath, 'line\n');
+        mocks.process.mockResolvedValue({
+            kind: 'file', outputPath, extension, contentType: 'text/plain; charset=utf-8', contentDisposition,
+            size: 5, warnings: [], cleanup: mocks.cleanup,
+        });
+        mocks.generate.mockImplementation((ext: string) => `randomID.${ext}`);
+    }
+
+    it('uploads raw files with their extension, disposition, and a dimensionless file record', async () => {
+        await useFile('log');
+        await runUploadCommand('server.log', undefined, command, { title: 'Build log' });
+        const input = mocks.upload.mock.calls[0]![0] as UploadInput;
+        expect(input).toMatchObject({ key: 'randomID.log', contentType: 'text/plain; charset=utf-8', contentDisposition: 'inline' });
+        expect(decodeEmbedMetadata(input.metadata)).toEqual({ version: 1, kind: 'file', color: '#5865F2', title: 'Build log', description: '' });
+        expect(stdout).toHaveBeenCalledExactlyOnceWith('Share: https://images.example.test/s/randomID.log\nRaw: https://images.example.test/randomID.log\n');
+    });
+
+    it('passes a custom name extension to raw files and checks it against the result', async () => {
+        await useFile('txt');
+        await runUploadCommand('app.log.1', 'app.txt', command, {});
+        expect(mocks.process.mock.calls[0]![1]).toMatchObject({ fileExtension: 'txt' });
+        expect((mocks.upload.mock.calls[0]![0] as UploadInput).key).toBe('app.txt');
+
+        await useFile('bin', 'attachment');
+        await expect(runUploadCommand('blob', 'blob.txt', command, {})).rejects.toThrow(/must end in \.bin/);
+    });
+
+    it('still rejects a mismatched custom extension for media before processing', async () => {
+        await expect(runUploadCommand('photo.png', 'photo.txt', command, {})).rejects.toThrow(/recognized image\/video\/audio extension/);
+        await expect(runUploadCommand('notes.txt', 'notes.a-b', command, {})).rejects.toThrow(/1-12 letters or digits/);
+        expect(mocks.process).not.toHaveBeenCalled();
+    });
 });

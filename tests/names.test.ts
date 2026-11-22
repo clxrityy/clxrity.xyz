@@ -127,4 +127,19 @@ describe('name helpers', () => {
             expect(buildPublicUrl(base, 'a b/#?%.png')).toBe('https://images.example.test/a%20b%2F%23%3F%25.png');
         }
     });
+
+    it('accepts raw-file keys but never keys a processor would have converted', () => {
+        for (const key of ['notes.txt', 'server.log', 'report.pdf', 'archive.7z', 'a.bin']) expect(isMediaKey(key)).toBe(true);
+        for (const key of ['notes.TXT', 'a.webp', 'a.mov', 'a.mp3', 'a.jpeg', 'a.tar.gz', 'a.my-ext', `a.${'x'.repeat(13)}`, '.txt']) expect(isMediaKey(key)).toBe(false);
+        expect(normalizeExistingKey('Notes.TXT')).toBe('Notes.txt');
+        expect(() => normalizeExistingKey('song.flac')).toThrow(UsageError);
+        expect(resolveIdentifierFromKeys('notes', ['notes.txt', 'notes.png', 'notes.flac', 'notes.tar.gz', 'notes2.txt'])).toEqual(['notes.txt', 'notes.png']);
+    });
+
+    it('requires a raw file custom name to match its stored extension', () => {
+        expect(normalizeRequestedName('server', 'log', 'file')).toBe('server.log');
+        expect(normalizeRequestedName('server.LOG', 'log', 'file')).toBe('server.log');
+        expect(() => normalizeRequestedName('server.txt', 'log', 'file')).toThrow(/must end in \.log/);
+        expect(normalizeRequestedName('song.FLAC', 'mp4', 'audio')).toBe('song.mp4');
+    });
 });

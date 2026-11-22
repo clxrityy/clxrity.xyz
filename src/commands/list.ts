@@ -3,6 +3,7 @@ import type { Command } from 'commander';
 import { loadConfig } from '../config.js';
 import { decodeEmbedMetadata } from '../embeds.js';
 import { UsageError } from '../errors.js';
+import { kindFromKey } from '../media-types.js';
 import { buildShareUrl } from '../names.js';
 import { R2Storage, type ListedObject } from '../storage.js';
 
@@ -77,7 +78,7 @@ export async function runListCommand(command: Command, options: ListCommandOptio
 
 const KIND_LOOKUP_CONCURRENCY = 8;
 
-// Listing carries no metadata, and audio shares the .mp4 key with video, so HEAD each shown item.
+// Listing carries no metadata, and audio shares the .mp4 key with video, so HEAD each shown .mp4.
 async function resolveKinds(storage: R2Storage, items: readonly ListedObject[]): Promise<Map<string, string>> {
     const kinds = new Map<string, string>();
     let next = 0;
@@ -92,8 +93,8 @@ async function resolveKinds(storage: R2Storage, items: readonly ListedObject[]):
 }
 
 async function lookupKind(storage: R2Storage, item: ListedObject): Promise<string> {
-    const fallback = item.key.endsWith('.mp4') ? 'video' : 'image';
-    if (!item.key.endsWith('.mp4')) return fallback;
+    const fallback = kindFromKey(item.key);
+    if (fallback !== 'video') return fallback;
     try {
         const object = await storage.getObject(item.key);
         return decodeEmbedMetadata(object?.customMetadata)?.kind ?? fallback;

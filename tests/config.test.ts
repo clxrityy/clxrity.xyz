@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deriveEndpoint, getUserConfigPath, loadConfig } from '../src/config.js';
 import { DEFAULT_EMBED_STYLE } from '../src/embeds.js';
 import { ConfigError } from '../src/errors.js';
-import { DEFAULT_VIDEO_LIMITS } from '../src/media-types.js';
+import { DEFAULT_FILE_LIMITS, DEFAULT_VIDEO_LIMITS } from '../src/media-types.js';
 
 const isolation = vi.hoisted(() => ({
     root: '',
@@ -89,6 +89,7 @@ describe('loadConfig isolated from developer secrets', () => {
             embedDefaults: DEFAULT_EMBED_STYLE,
             audioDefaults: { artist: '' },
             videoLimits: DEFAULT_VIDEO_LIMITS,
+            fileLimits: DEFAULT_FILE_LIMITS,
         });
     });
 
@@ -337,6 +338,15 @@ describe('loadConfig isolated from developer secrets', () => {
     ] as const)('rejects %s when provided as non-object %j', async (field, value, message) => {
         const payload: Record<string, unknown> = { ...valid, [field]: value };
         await expect(loadConfig({ configPath: await configFile(payload) })).rejects.toThrow(message);
+    });
+
+    it('accepts fileLimits.maxBytes up to the 5 GiB R2 single-PUT limit and rejects anything else', async () => {
+        const loaded = await loadConfig({ configPath: await configFile({ ...valid, fileLimits: { maxBytes: 1024 } }) });
+        expect(loaded.fileLimits).toEqual({ maxBytes: 1024 });
+        for (const maxBytes of [0, 1.5, '100', 5 * 1024 ** 3 + 1]) {
+            await expect(loadConfig({ configPath: await configFile({ ...valid, fileLimits: { maxBytes } }) })).rejects.toThrow(/fileLimits\.maxBytes must be a positive integer/);
+        }
+        await expect(loadConfig({ configPath: await configFile({ ...valid, fileLimits: [] }) })).rejects.toThrow(/fileLimits must be a JSON object/);
     });
 
     it.each([

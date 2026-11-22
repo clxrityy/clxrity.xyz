@@ -197,3 +197,17 @@ describe('audio embed records', () => {
         expect(() => validateEmbedText('🙂'.repeat(33), 'artist')).toThrow(/128 UTF-8 bytes or fewer/);
     });
 });
+describe('file embed records', () => {
+    const fileRecord: EmbedRecord = { version: 1, kind: 'file', color: null, title: 'Build log', description: '' };
+
+    it('round-trips a dimensionless file record', () => {
+        expect(decodeEmbedMetadata(encodeEmbedMetadata(fileRecord))).toEqual(fileRecord);
+    });
+
+    it('rejects dimensions, video fields, or an artist on a file record, and still requires dimensions elsewhere', () => {
+        expectDecodeFailure({ ...fileRecord, width: 1, height: 1 });
+        expectDecodeFailure({ ...fileRecord, duration: 1, posterKey: '_previews/01234567-89ab-cdef-0123-456789abcdef.jpg' });
+        expectDecodeFailure({ ...fileRecord, artist: '' });
+        expectDecodeFailure({ ...fileRecord, kind: 'image' });
+    });
+});

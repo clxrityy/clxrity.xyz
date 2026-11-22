@@ -1,5 +1,5 @@
 import { UsageError } from './errors.js';
-import { isPosterKey } from './media-types.js';
+import { isPosterKey, type MediaKind } from './media-types.js';
 
 export interface EmbedStyle {
     readonly color: string | null;
@@ -15,9 +15,10 @@ export interface EmbedFlags {
 
 export interface EmbedRecord extends EmbedStyle {
     readonly version: 1;
-    readonly kind: 'image' | 'video' | 'audio';
-    readonly width: number;
-    readonly height: number;
+    readonly kind: MediaKind;
+    /** Absent only for raw files. */
+    readonly width?: number;
+    readonly height?: number;
     readonly duration?: number;
     readonly posterKey?: string;
     readonly artist?: string;
@@ -130,19 +131,23 @@ function assertRecord(value: unknown): asserts value is EmbedRecord {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new UsageError('Invalid embed record.');
     const record = value as Record<string, unknown>;
     const allowed = ['version', 'kind', 'color', 'title', 'description', 'width', 'height', 'duration', 'posterKey', 'artist'];
-    if (Object.keys(record).some((key) => !allowed.includes(key)) || record.version !== 1 || !['image', 'video', 'audio'].includes(String(record.kind))) throw new UsageError('Invalid embed record version or kind.');
+    if (Object.keys(record).some((key) => !allowed.includes(key)) || record.version !== 1 || !['image', 'video', 'audio', 'file'].includes(String(record.kind))) throw new UsageError('Invalid embed record version or kind.');
     if (record.color !== null && (typeof record.color !== 'string' || !/^#[A-F0-9]{6}$/.test(record.color))) throw new UsageError('Invalid stored embed color.');
     for (const field of ['title', 'description'] as const) {
         if (typeof record[field] !== 'string') throw new UsageError(`Invalid embed ${field}.`);
         validateEmbedText(record[field], field);
     }
     for (const field of ['width', 'height'] as const) {
+        if (record.kind === 'file') {
+            if (record[field] !== undefined) throw new UsageError('File embeds cannot carry dimensions.');
+            continue;
+        }
         if (!Number.isSafeInteger(record[field]) || (record[field] as number) <= 0 || (record[field] as number) > 100_000_000) throw new UsageError('Invalid embed dimensions.');
     }
     if (record.kind === 'video' || record.kind === 'audio') {
         if (typeof record.duration !== 'number' || !Number.isFinite(record.duration) || record.duration <= 0 || typeof record.posterKey !== 'string' || !isPosterKey(record.posterKey)) throw new UsageError('Video and audio embeds require a duration and a safe poster key.');
     } else if (record.duration !== undefined || record.posterKey !== undefined) {
-        throw new UsageError('Image embeds cannot reference video metadata.');
+        throw new UsageError('Image and file embeds cannot reference video metadata.');
     }
     if (record.kind === 'audio') {
         if (typeof record.artist !== 'string') throw new UsageError('Audio embeds require an artist string.');

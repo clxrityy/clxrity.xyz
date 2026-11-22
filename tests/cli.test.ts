@@ -229,7 +229,7 @@ describe('compiled CLI against loopback S3', () => {
             return {
                 id: key,
                 key,
-                kind: key.endsWith('.mp4') ? decodeEmbedMetadata(object.customMetadata)?.kind ?? 'video' : 'image',
+                kind: key.endsWith('.mp4') ? decodeEmbedMetadata(object.customMetadata)?.kind ?? 'video' : /\.(jpg|png|gif)$/.test(key) ? 'image' : 'file',
                 url: `${publicBaseUrl}/${key}`,
                 shareUrl: `${publicBaseUrl}/s/${key}`,
                 size: object.body.length,
@@ -596,4 +596,39 @@ describe('compiled CLI against loopback S3', () => {
         success(await cli('--config', configPath, 'remove', 'song.mp4', '--yes'));
         expect(objects.size).toBe(0);
     }, 120_000);
+
+    it('uploads arbitrary files byte-for-byte with safe types, lists them as files, and removes them', async () => {
+        const logPath = join(cwd, 'server.log');
+        const htmlPath = join(cwd, 'page.html');
+        const zipPath = join(cwd, 'bundle.zip');
+        await writeFile(logPath, 'boot ok\nready\n');
+        await writeFile(htmlPath, '<script>alert(1)</script>');
+        await writeFile(zipPath, Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff]));
+
+        const log = await uploadViaConfig(configPath, logPath, ['server', '--title', 'Boot log']);
+        expect(log).toEqual({ key: 'server.log', shareUrl: `${publicBaseUrl}/s/server.log`, rawUrl: `${publicBaseUrl}/server.log` });
+        expect(objects.get('server.log')).toMatchObject({ contentType: 'text/plain; charset=utf-8', contentDisposition: 'inline' });
+        expect(objects.get('server.log')!.body.toString()).toBe('boot ok\nready\n');
+        expect(decodeEmbedMetadata(objects.get('server.log')!.customMetadata)).toEqual({ version: 1, kind: 'file', color: '#5865F2', title: 'Boot log', description: '' });
+
+        await uploadViaConfig(configPath, htmlPath, ['page']);
+        expect(objects.get('page.html')).toMatchObject({ contentType: 'text/plain; charset=utf-8' });
+
+        const zip = await cliWithTimeout(8_000, '--config', configPath, 'upload', zipPath, 'bundle');
+        success(zip);
+        expect(zip.stderr).toMatch(/metadata .*NOT removed/);
+        expect(objects.get('bundle.zip')).toMatchObject({ contentType: 'application/zip', contentDisposition: 'attachment' });
+
+        // A custom name's extension renames a raw file; it is re-typed from its contents.
+        await uploadViaConfig(configPath, logPath, ['server.txt']);
+        expect(objects.get('server.txt')).toMatchObject({ contentType: 'text/plain; charset=utf-8' });
+        failure(await cli('--config', configPath, 'upload', logPath, 'server.webp'), /reserved/);
+        await expectList(['server.txt', 'bundle.zip', 'page.html', 'server.log']);
+        failure(await cli('--config', configPath, 'remove', 'server', '--yes'), /multiple/i);
+        success(await cli('--config', configPath, 'remove', 'server.txt', '--yes'));
+        success(await cli('--config', configPath, 'remove', 'server', '--yes'));
+        success(await cli('--config', configPath, 'remove', 'page.html', '--yes'));
+        success(await cli('--config', configPath, 'remove', 'bundle.zip', '--yes'));
+        expect(objects.size).toBe(0);
+    }, 60_000);
 });

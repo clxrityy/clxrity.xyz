@@ -7,7 +7,7 @@ import { parse } from 'dotenv';
 
 import { DEFAULT_EMBED_STYLE, resolveEmbedStyle, validateEmbedText, type EmbedStyle } from './embeds.js';
 import { ConfigError, UsageError } from './errors.js';
-import { DEFAULT_VIDEO_LIMITS, type VideoLimits } from './media-types.js';
+import { DEFAULT_FILE_LIMITS, DEFAULT_VIDEO_LIMITS, MAX_FILE_BYTES, type FileLimits, type VideoLimits } from './media-types.js';
 
 export interface AppConfig {
     readonly r2AccountId?: string;
@@ -19,6 +19,7 @@ export interface AppConfig {
     readonly embedDefaults?: EmbedStyle;
     readonly audioDefaults?: AudioDefaults;
     readonly videoLimits?: VideoLimits;
+    readonly fileLimits?: FileLimits;
 }
 
 export interface AudioDefaults {
@@ -35,6 +36,7 @@ interface ConfigFileValues {
     readonly embedDefaults?: Partial<EmbedStyle> | undefined;
     readonly audioDefaults?: Partial<AudioDefaults> | undefined;
     readonly videoLimits?: Partial<VideoLimits> | undefined;
+    readonly fileLimits?: Partial<FileLimits> | undefined;
 }
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -58,6 +60,7 @@ export async function loadConfig(options: { configPath?: string | undefined } = 
     const embedDefaults = resolveEmbedDefaults(fileValues?.embedDefaults, development);
     const audioDefaults = resolveAudioDefaults(fileValues?.audioDefaults, development);
     const videoLimits = { ...DEFAULT_VIDEO_LIMITS, ...fileValues?.videoLimits };
+    const fileLimits = { ...DEFAULT_FILE_LIMITS, ...fileValues?.fileLimits };
 
     if (!r2Endpoint) {
         throw new ConfigError('Missing R2 endpoint configuration. Set R2_ACCOUNT_ID or R2_ENDPOINT.');
@@ -89,6 +92,7 @@ export async function loadConfig(options: { configPath?: string | undefined } = 
         embedDefaults,
         audioDefaults,
         videoLimits,
+        fileLimits,
     };
 }
 
@@ -166,6 +170,7 @@ async function readConfigFile(configPath: string, required: boolean): Promise<Co
         embedDefaults: readEmbedDefaults(object.embedDefaults),
         audioDefaults: readAudioDefaults(object.audioDefaults),
         videoLimits: readVideoLimits(object.videoLimits),
+        fileLimits: readFileLimits(object.fileLimits),
     };
 }
 
@@ -227,6 +232,16 @@ function readVideoLimits(value: unknown): Partial<VideoLimits> | undefined {
         result[field] = entry;
     }
     return result;
+}
+
+function readFileLimits(value: unknown): Partial<FileLimits> | undefined {
+    if (value === undefined) return undefined;
+    const { maxBytes } = readNestedObject(value, 'fileLimits');
+    if (maxBytes === undefined) return {};
+    if (typeof maxBytes !== 'number' || !Number.isSafeInteger(maxBytes) || maxBytes <= 0 || maxBytes > MAX_FILE_BYTES) {
+        throw new ConfigError(`fileLimits.maxBytes must be a positive integer no larger than ${MAX_FILE_BYTES} (5 GiB, the R2 single-upload limit).`);
+    }
+    return { maxBytes };
 }
 
 function readNestedObject(value: unknown, field: string): Record<string, unknown> {

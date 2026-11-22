@@ -15,7 +15,7 @@ async function main(): Promise<void> {
 
     program
         .name('clxrity-img')
-        .description('Upload, list, and delete images/videos/audio hosted at img.clxrity.xyz via Cloudflare R2.')
+        .description('Upload, list, and delete images/videos/audio/files hosted at img.clxrity.xyz via Cloudflare R2.')
         .version(packageJson.version)
         .showHelpAfterError()
         .option('--config <path>', 'path to a JSON config file');
@@ -23,8 +23,8 @@ async function main(): Promise<void> {
     program
         .command('upload')
         .description('Upload media and print its share-page and direct-file URLs.')
-        .argument('<file>', 'path to an image, MOV, MP4, or audio (MP3, M4A, WAV, FLAC, OGG, Opus) file')
-        .argument('[name]', 'optional custom filename stem or filename')
+        .argument('<file>', 'path to an image, MOV, MP4, audio (MP3, M4A, WAV, FLAC, OGG, Opus), or any other file (uploaded as-is)')
+        .argument('[name]', 'optional custom filename stem or filename (for raw files, the extension may be changed, e.g. app.log)')
         .option('--force', 'replace existing media at the same final filename')
         .option('--color [value]', 'override preview color (CSS name, blurple, #RGB, #RRGGBB); bare flag means transparent')
         .option('--title <text>', 'override preview title for this upload (required for audio); an empty string clears its default')
@@ -36,7 +36,7 @@ async function main(): Promise<void> {
 
     program
         .command('list')
-        .description('List uploaded images, videos, and audio.')
+        .description('List uploaded images, videos, audio, and files.')
         .option('--limit <number>', 'number of items to show (default: 20)', parseInteger)
         .option('--prefix <value>', 'only show objects whose key starts with this prefix')
         .option('--all', 'show all uploaded media')

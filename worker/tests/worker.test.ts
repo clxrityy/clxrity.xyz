@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EMBED_METADATA_KEY, encodeEmbedMetadata, type EmbedRecord } from '../../src/embeds.js';
-import { handleRequest, type Env, type R2HeadResult, type ReadonlyMediaBucket } from '../src/index.js';
+import { handleRequest, TEXT_PREVIEW_BYTES, type Env, type R2HeadResult, type R2RangedBody, type ReadonlyMediaBucket } from '../src/index.js';
 
 class FakeBucket implements ReadonlyMediaBucket {
     readonly calls: string[] = [];
@@ -15,10 +15,27 @@ class FakeBucket implements ReadonlyMediaBucket {
         this.throwKeys.add(key);
     }
 
+    readonly gets: Array<{ key: string; offset: number; length: number }> = [];
+    private readonly bodies = new Map<string, Uint8Array>();
+    failGets = false;
+
+    setBody(key: string, body: string | Uint8Array): void {
+        this.bodies.set(key, typeof body === 'string' ? new TextEncoder().encode(body) : body);
+    }
+
     async head(key: string): Promise<R2HeadResult | null> {
         this.calls.push(key);
         if (this.throwKeys.has(key)) throw new Error('private stack/path should never leak');
         return this.heads.get(key) ?? null;
+    }
+
+    async get(key: string, options: { range: { offset: number; length: number } }): Promise<R2RangedBody | null> {
+        this.gets.push({ key, ...options.range });
+        if (this.failGets) throw new Error('private stack/path should never leak');
+        const body = this.bodies.get(key);
+        if (!body) return null;
+        const slice = body.slice(options.range.offset, options.range.offset + options.range.length);
+        return { arrayBuffer: async () => slice.buffer };
     }
 }
 
@@ -278,12 +295,13 @@ describe('preview worker', () => {
         const bucket = new FakeBucket();
 
         const missing = await handleRequest(request('/s/'), makeEnv(bucket));
-        const invalid = await handleRequest(request('/s/not-supported.txt'), makeEnv(bucket));
+        const invalid = await handleRequest(request('/s/not-supported.webp'), makeEnv(bucket));
         const absent = await handleRequest(request('/s/absent.jpg'), makeEnv(bucket));
 
         expect(missing.status).toBe(404);
         expect(invalid.status).toBe(404);
         expect(absent.status).toBe(404);
+        expect(bucket.calls).toEqual(['absent.jpg']);
     });
 
     describe('audio previews', () => {
@@ -330,6 +348,134 @@ describe('preview worker', () => {
             const response = await handleRequest(request('/s/video0001.mp4'), makeEnv(bucket));
             expect(response.status).toBe(200);
             expect(await response.text()).not.toContain('class="artist"');
+        });
+    });
+
+    describe('file previews', () => {
+        const TEXT = 'text/plain; charset=utf-8';
+        const fileEmbed = (title = '', description = '') => ({ [EMBED_METADATA_KEY]: makeEmbed({ version: 1, kind: 'file', color: '#5865F2', title, description }) });
+
+        function textFile(key: string, body: string | Uint8Array, size?: number, metadata = fileEmbed()): FakeBucket {
+            const bucket = new FakeBucket();
+            const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body;
+            bucket.setHead(key, { key, size: size ?? bytes.byteLength, httpMetadata: { contentType: TEXT }, customMetadata: metadata });
+            bucket.setBody(key, bytes);
+            return bucket;
+        }
+
+        it('renders escaped text, strips ANSI escapes, and uses the first lines as the description', async () => {
+            const bucket = textFile('build.log', '\uFEFF\u001b[32mok\u001b[0m <script>alert(1)</script>\r\n\r\nline 2\n');
+            const response = await handleRequest(request('/s/build.log'), makeEnv(bucket));
+            const body = await response.text();
+            expect(response.status).toBe(200);
+            expect(response.headers.get('content-security-policy')).toContain("default-src 'none'");
+            expect(body).toContain('<pre>ok &lt;script&gt;alert(1)&lt;/script&gt;\n\nline 2\n</pre>');
+            expect(body).not.toContain('<script>');
+            expect(body).not.toContain('\u001b');
+            expect(body).toContain('<meta property="og:description" content="ok &lt;script&gt;alert(1)&lt;/script&gt;\nline 2">');
+            expect(body).toContain('<title>build.log</title>');
+            expect(body).toContain('<meta name="twitter:card" content="summary">');
+            expect(body).toContain('<p class="meta">build.log · 51 B · text/plain</p>');
+            expect(bucket.gets).toEqual([{ key: 'build.log', offset: 0, length: TEXT_PREVIEW_BYTES }]);
+        });
+
+        it('prefers the stored title and description over the snippet', async () => {
+            const bucket = textFile('notes.txt', 'body text', undefined, fileEmbed('My notes', 'Read me'));
+            const body = await (await handleRequest(request('/s/notes.txt'), makeEnv(bucket))).text();
+            expect(body).toContain('<h1>My notes</h1>');
+            expect(body).toContain('<meta property="og:description" content="Read me">');
+        });
+
+        it('reads only a bounded range and says when the preview is truncated', async () => {
+            const big = 'a'.repeat(TEXT_PREVIEW_BYTES) + 'TAIL';
+            const bucket = textFile('big.txt', big, 3 * 1024 * 1024);
+            const body = await (await handleRequest(request('/s/big.txt'), makeEnv(bucket))).text();
+            expect(body).not.toContain('TAIL');
+            expect(body).toContain('Showing the first 256 KiB of 3 MiB.');
+        });
+
+        it('drops a multi-byte character cut by the range instead of showing a replacement character', async () => {
+            const bytes = new TextEncoder().encode('a'.repeat(TEXT_PREVIEW_BYTES - 1) + '你');
+            const bucket = textFile('cut.txt', bytes);
+            const body = await (await handleRequest(request('/s/cut.txt'), makeEnv(bucket))).text();
+            expect(body).not.toContain('\uFFFD');
+            expect(body).toContain('Showing the first');
+        });
+
+        it('shows an empty-file message without reading the body', async () => {
+            const bucket = textFile('empty.txt', '');
+            const body = await (await handleRequest(request('/s/empty.txt'), makeEnv(bucket))).text();
+            expect(body).toContain('This file is empty.');
+            expect(bucket.gets).toEqual([]);
+        });
+
+        it('falls back to a download page when the body read fails, and skips the read for HEAD', async () => {
+            const bucket = textFile('notes.txt', 'hello');
+            bucket.failGets = true;
+            const response = await handleRequest(request('/s/notes.txt'), makeEnv(bucket));
+            const body = await response.text();
+            expect(response.status).toBe(200);
+            expect(body).toContain('No inline preview');
+            expect(body).not.toContain('private stack');
+
+            const quiet = textFile('notes.txt', 'hello');
+            const head = await handleRequest(request('/s/notes.txt', 'HEAD'), makeEnv(quiet));
+            expect(head.status).toBe(200);
+            expect(await head.text()).toBe('');
+            expect(quiet.gets).toEqual([]);
+        });
+
+        it.each([
+            ['report.pdf', 'application/pdf', '<iframe src="https://img.clxrity.xyz/report.pdf" title="report.pdf"></iframe>'],
+            ['icon.ico', 'image/x-icon', '<img src="https://img.clxrity.xyz/icon.ico" alt="">'],
+            ['clip.webm', 'video/webm', '<video src="https://img.clxrity.xyz/clip.webm" controls playsinline preload="metadata"></video>'],
+            ['tune.aac', 'audio/aac', '<audio src="https://img.clxrity.xyz/tune.aac" controls preload="metadata"></audio>'],
+            ['bundle.zip', 'application/zip', '<a href="https://img.clxrity.xyz/bundle.zip" download>Download bundle.zip</a>'],
+        ])('embeds %s natively by its stored type', async (key, contentType, element) => {
+            const bucket = new FakeBucket();
+            bucket.setHead(key, { key, size: 2048, httpMetadata: { contentType }, customMetadata: fileEmbed() });
+            const response = await handleRequest(request(`/s/${key}`), makeEnv(bucket));
+            const body = await response.text();
+            expect(response.status).toBe(200);
+            expect(body).toContain(element);
+            expect(body).toContain('2 KiB');
+            expect(bucket.gets).toEqual([]);
+        });
+
+        it('adds OG media tags for embeddable file types', async () => {
+            const bucket = new FakeBucket();
+            bucket.setHead('clip.webm', { key: 'clip.webm', httpMetadata: { contentType: 'video/webm' }, customMetadata: fileEmbed() });
+            const body = await (await handleRequest(request('/s/clip.webm'), makeEnv(bucket))).text();
+            expect(body).toContain('<meta property="og:video" content="https://img.clxrity.xyz/clip.webm">');
+            expect(body).toContain('<meta property="og:video:type" content="video/webm">');
+        });
+
+        it('allows same-origin PDF frames only', async () => {
+            const bucket = new FakeBucket();
+            bucket.setHead('report.pdf', { key: 'report.pdf', httpMetadata: { contentType: 'application/pdf' }, customMetadata: fileEmbed() });
+            const response = await handleRequest(request('/s/report.pdf'), makeEnv(bucket));
+            expect(response.headers.get('content-security-policy')).toContain("frame-src 'self'");
+            expect(response.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+        });
+
+        it('never embeds active content types, even if an object was stored with one', async () => {
+            for (const contentType of ['text/html', 'image/svg+xml', 'application/xhtml+xml', 'text/javascript', 'garbage<>"', undefined]) {
+                const bucket = new FakeBucket();
+                bucket.setHead('page.html', { key: 'page.html', ...(contentType ? { httpMetadata: { contentType } } : {}), customMetadata: fileEmbed() });
+                const body = await (await handleRequest(request('/s/page.html'), makeEnv(bucket))).text();
+                expect(body).toContain('No inline preview');
+                expect(body).not.toContain('<iframe');
+                expect(body).not.toContain('garbage<>');
+                expect(bucket.gets).toEqual([]);
+            }
+        });
+
+        it('rejects file metadata on media keys and media metadata on file keys', async () => {
+            const bucket = new FakeBucket();
+            bucket.setHead('photo.png', { key: 'photo.png', customMetadata: fileEmbed() });
+            bucket.setHead('notes.txt', { key: 'notes.txt', customMetadata: { [EMBED_METADATA_KEY]: makeEmbed({ version: 1, kind: 'image', color: null, title: '', description: '', width: 1, height: 1 }) } });
+            expect((await handleRequest(request('/s/photo.png'), makeEnv(bucket))).status).toBe(422);
+            expect((await handleRequest(request('/s/notes.txt'), makeEnv(bucket))).status).toBe(422);
         });
     });
 });

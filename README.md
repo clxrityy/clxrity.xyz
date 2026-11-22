@@ -1,6 +1,6 @@
 # img.clxrity.xyz
 
-Standalone Node 24+ CLI for uploading, listing, and deleting publicly hosted images, videos, and audio, backed by Cloudflare R2. A small read-only Cloudflare Worker supplies rich share-link previews; raw media remains served directly by R2.
+Standalone Node 24+ CLI for uploading, listing, and deleting publicly hosted images, videos, audio, and arbitrary files, backed by Cloudflare R2. A small read-only Cloudflare Worker supplies rich share-link previews; raw media remains served directly by R2.
 
 **The media is public.** Removing file metadata does not anonymize visible/audio content, your chosen public filename, or the server's upload time.
 
@@ -20,6 +20,8 @@ clxrity-img upload ~/path/to/image
 clxrity-img upload ~/Movies/clip.mov clip --color coral --title coral --description
 clxrity-img upload ~/Movies/clip.mp4 --color
 clxrity-img upload ~/Music/song.flac song --title "My song" --artist "Me"
+clxrity-img upload ~/logs/build.log --title "CI build #42"
+clxrity-img upload ~/Documents/report.pdf report
 clxrity-img list --limit 10
 clxrity-img remove sunset.jpg
 ```
@@ -77,6 +79,9 @@ example:
     "maxBytes": 104857600,
     "maxDurationSeconds": 600,
     "timeoutSeconds": 600
+  },
+  "fileLimits": {
+    "maxBytes": 104857600
   }
 }
 ```
@@ -88,7 +93,7 @@ chmod 600 ~/.config/clxrity-img/config.json
 
 ### Listing
 
-`list` shows the latest 20 objects by default. Use `--limit N`, `--all`, `--prefix sunset`, or `--json`. `--all` and `--limit` are mutually exclusive. each item shows its kind (`image`, `video`, or `audio`); `.mp4` items cost one extra metadata request each, because audio and video share that extension. text times include the timezone; JSON uses UTC ISO timestamps. the displayed filename is the authoritative removable ID (including its extension).
+`list` shows the latest 20 objects by default. Use `--limit N`, `--all`, `--prefix sunset`, or `--json`. `--all` and `--limit` are mutually exclusive. each item shows its kind (`image`, `video`, `audio`, or `file`); `.mp4` items cost one extra metadata request each, because audio and video share that extension. text times include the timezone; JSON uses UTC ISO timestamps. the displayed filename is the authoritative removable ID (including its extension).
 
 ### Supported inputs
 
@@ -120,6 +125,22 @@ brew install ffmpeg
 - same limits as video: **100 MiB**, **10 minutes**, **10-minute** processing timeout (`videoLimits`).
 - all source tags, cover art, and chapters are removed. title and artist are stored only in object metadata (never in the file) and shown on the preview page. the preview poster is a still of the waveform.
 - deploy the updated Worker **before** uploading audio; older Workers answer `422` for audio previews.
+
+</details>
+
+<details>
+  <summary>other files (<code>.txt</code>, <code>.log</code>, <code>.pdf</code>, …)</summary>
+
+any input that is not one of the image, video, or audio formats here is uploaded **as-is**. extensionless inputs that turn out to be images (by their magic bytes) are still converted as images.
+
+- **text** (any UTF-8 file without NULs, whatever its extension: `.txt`, `.log`, `.md`, `.json`, `.csv`, source code, `LICENSE`, …) is served as `text/plain; charset=utf-8`. the share page shows up to the first **256 KiB** in a monospaced block, with ANSI color codes removed; the first few lines become the link-preview description unless you pass `--description`.
+- **HTML, SVG-as-XML, JS and other markup are served as plain text**, never as their real type, so nothing uploaded can run script on the media domain.
+- **embedded natively** on the share page: PDF (`.pdf`), images (`.bmp`, `.ico`, `.apng`), video (`.webm`, `.ogv`, `.m4v`), and audio (`.aac`, `.weba`).
+- **everything else** (archives, office documents, fonts, unknown binaries) is stored with `Content-Disposition: attachment` and gets a download card.
+- the file keeps its extension (lowercased). an extensionless file becomes `.txt` or `.bin` from its contents. a custom name may change a raw file's extension (`upload app.log.1 app.log`), except to one reserved for converted media (`.jpg`, `.png`, `.gif`, `.mp4`, or any image/video/audio input extension).
+- default limit is **100 MiB**, configurable via `fileLimits.maxBytes` up to 5 GiB (R2's single-upload limit).
+- ⚠️ **metadata is NOT removed from non-text files.** PDFs, office documents, archives, etc. may carry author names, software, timestamps, file paths or EXIF. the CLI prints a warning for each such upload.
+- deploy the updated Worker **before** uploading files; older Workers answer `404` for file share links (raw URLs still work).
 
 </details>
 
