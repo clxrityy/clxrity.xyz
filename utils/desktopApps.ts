@@ -52,4 +52,11 @@ export const desktopApps: DesktopApp[] = [
         description:
             "My dotfiles to reproduce my OS environments in an instant",
     },
+    {
+        name: "set",
+        icon: "https://set.clxrity.xyz/android-chrome-192x192.png",
+        link: "https://set.clxrity.xyz",
+        online: true,
+        description: "A daily game of Set",
+    },
 ];

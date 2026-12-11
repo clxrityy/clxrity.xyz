@@ -26,6 +26,10 @@ const nextConfig = {
                 protocol: "https",
                 hostname: "mc.clxrity.xyz",
             },
+            {
+                protocol: "https",
+                hostname: "set.clxrity.xyz",
+            }
         ],
     },
     redirects: async () => {
@@ -48,6 +52,11 @@ const nextConfig = {
             {
                 source: "/mc",
                 destination: "https://mc.clxrity.xyz",
+                permanent: true,
+            },
+            {
+                source: "/set",
+                destination: "https://set.clxrity.xyz",
                 permanent: true,
             },
         ];
