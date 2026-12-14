@@ -1,58 +1,15 @@
 import type { RegisteredCommand, Embed, Component } from './types';
-import { z } from 'zod';
+import { schemaToJson } from '../manifest';
 
-function describeSchema(schema: z.ZodTypeAny): string[] {
-    if (!schema || typeof schema !== 'object') return [];
-    const unwrap = (s: any): any => {
-        for (let i = 0; i < 15; i++) {
-            const tn = s?._def?.typeName;
-            if (tn === 'ZodOptional' || tn === 'ZodDefault' || tn === 'ZodNullable' || tn === 'ZodEffects') {
-                const inner = s?._def?.innerType || s?._def?.schema || s?._def?.effect?.schema;
-                if (!inner || inner === s) break;
-                s = inner;
-                continue;
-            }
-            break;
-        }
-        return s;
-    };
-    if (schema instanceof z.ZodObject) {
-        const shape = schema.shape;
-        const rows = Object.keys(shape).map(key => {
-            const original: any = (shape as any)[key];
-            let isOpt = !!(original?.isOptional?.());
-            // Walk wrappers to detect optional-ness
-            let cursor = original;
-            for (let i = 0; i < 10; i++) {
-                const tn = cursor?._def?.typeName;
-                if (tn === 'ZodOptional' || tn === 'ZodDefault' || tn === 'ZodNullable') isOpt = true;
-                const next = cursor?._def?.innerType || cursor?._def?.schema || cursor?._def?.effect?.schema;
-                if (!next || next === cursor) break;
-                cursor = next;
-            }
-            const unwrapped = unwrap(original);
-            const descText = unwrapped?._def?.description || original?._def?.description;
-            const tn = unwrapped?._def?.typeName?.replace(/^Zod/, '').toLowerCase();
-            const typeLabel = tn === 'string' || tn === 'number' || tn === 'boolean' ? tn : (tn || 'value');
-            return { token: isOpt ? `(${key})` : `<${key}>`, desc: descText, typeLabel };
-        });
-        // If we detected any real key tokens, suppress generic '(value)' duplicates.
-        const tokens = rows.map(r => r.token);
-        const hasGeneric = tokens.includes('(value)') || tokens.includes('<value>');
-        const filtered = rows.filter(r => !(hasGeneric && ['(value)', '<value>'].includes(r.token)));
-        // Deduplicate tokens preserving first occurrence
-        const seen = new Set<string>();
-        const finalRows = filtered.filter(r => {
-            if (seen.has(r.token)) return false;
-            seen.add(r.token);
-            return true;
-        });
-        return finalRows.map(r => {
-            const suffix = r.desc ? ` — ${r.desc}` : '';
-            return `${r.token}${suffix}`; // omit type label from help detail now for brevity
-        });
-    }
-    return [];
+// One line per argument: `<required>` or `(optional)`, plus its description.
+function describeSchema(schema: RegisteredCommand['schema']): string[] {
+    const json = schemaToJson(schema);
+    if (!json?.properties) return [];
+    const required = new Set(json.required ?? []);
+    return Object.entries(json.properties).map(([key, prop]) => {
+        const token = required.has(key) ? `<${key}>` : `(${key})`;
+        return prop.description ? `${token} — ${prop.description}` : token;
+    });
 }
 
 // Build usage string from command schema

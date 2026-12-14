@@ -17,6 +17,7 @@ export function ThemeProvider({ children }: Readonly<{ children: React.ReactNode
         const stored = (localStorage.getItem(LS_KEY) as Theme | null);
         let cleanup: (() => void) | undefined;
         if (stored && stored !== theme) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- browser-only state must be read after mount to avoid hydration mismatch
             setTheme(stored);
         } else if (!stored) {
             const mql = window.matchMedia('(prefers-color-scheme: dark)');

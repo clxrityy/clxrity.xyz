@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
-import { getAuthUrlSync } from "@/lib/env";
 import { Button, Card, Badge, EmptyState } from "@/components/ui";
 import UserMenu from "@/components/dashboard/UserMenu";
 import { INVITE_URL } from "@/lib/config/urls";
@@ -23,7 +22,7 @@ export default async function Page() {
             <main className={styles.dashboardContainer}>
                 <div className={`${styles.dashboardInner} ${styles.signedOut}`}>
                     <h1>Sign in required</h1>
-                    <Link href={`/api/auth/signin?provider=discord&callbackUrl=${encodeURIComponent(getAuthUrlSync())}`} className="no-underline">
+                    <Link href={`/api/auth/signin?provider=discord&callbackUrl=${encodeURIComponent("/dashboard")}`} className="no-underline">
                         <Button leftIcon={<span className="icon"><IconDiscord size={24} /></span>}>Sign in with Discord</Button>
                     </Link>
                 </div>

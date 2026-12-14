@@ -12,8 +12,9 @@ export type ZodiacSign = {
     end: { month: number; day: number };
 };
 
-// Twemoji PNGs for zodiac symbols (72x72). Discord handles external URLs for thumbnails.
-const T = (hex: string) => `https://twemoji.maxcdn.com/v/latest/72x72/${hex}.png`;
+// Twemoji PNGs for zodiac symbols (72x72), from the maintained jdecked/twemoji fork via jsDelivr
+// (twemoji.maxcdn.com has been shut down). Discord handles external URLs for thumbnails.
+const T = (hex: string) => `https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/72x72/${hex}.png`;
 
 export const ZODIAC: ZodiacSign[] = [
     { key: 'aries', name: 'Aries', emoji: '♈', color: 0xE74C3C, thumbnail: T('2648'), start: { month: 3, day: 21 }, end: { month: 4, day: 19 } },
@@ -50,4 +51,8 @@ export function getZodiacSign(month: number, day: number): ZodiacSign | null {
         if (inRange(month, day, z.start, z.end)) return z;
     }
     return null;
+}
+
+export function getZodiacSignByKey(key: string): ZodiacSign | null {
+    return ZODIAC.find((z) => z.key === key) ?? null;
 }

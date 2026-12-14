@@ -1,0 +1,20 @@
+# Local development database: `pnpm db:up`, then set in .env.local:
+#   DATABASE_URL="postgresql://hbd:hbd@localhost:5432/hbd"
+services:
+  db:
+    image: docker.io/library/postgres:17-alpine
+    environment:
+      POSTGRES_USER: hbd
+      POSTGRES_PASSWORD: hbd
+      POSTGRES_DB: hbd
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - hbd-dev-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hbd -d hbd"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  hbd-dev-db: {}

@@ -43,36 +43,16 @@ export async function syncUserGuilds(userId: string, guilds: DiscordPartialGuild
     await Promise.allSettled(ops);
 }
 
-// Upsert membership from an interaction payload, with optional enrichment using the Bot token
+const ENRICH_TTL_MS = 24 * 60 * 60 * 1000;
+
+// Upsert membership from an interaction payload, enriching name/icon/owner via the Bot token
+// at most once per ENRICH_TTL_MS per (user, guild). Intended to run after the response is sent.
 export async function upsertUserGuildFromInteraction(
     userId: string,
     guildId: string,
     memberPermissions?: string | number,
-    opts: { enrich?: boolean } = { enrich: true },
 ) {
     if (!userId || !guildId) return;
-    let name: string | undefined;
-    let icon: string | undefined;
-    let owner = false;
-
-    // Try enrichment via Bot token to get guild name/icon and owner_id
-    if (opts.enrich && process.env.DISCORD_BOT_TOKEN) {
-        try {
-            const controller = new AbortController();
-            const t = setTimeout(() => controller.abort(), 2500);
-            const res = await fetch(`https://discord.com/api/v10/guilds/${guildId}`, {
-                headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}` },
-                cache: 'no-store',
-                signal: controller.signal,
-            }).finally(() => clearTimeout(t));
-            if (res.ok) {
-                const g = await res.json();
-                name = g?.name;
-                icon = g?.icon ?? undefined;
-                owner = g?.owner_id === userId;
-            }
-        } catch { /* ignore enrichment errors */ }
-    }
 
     // Compute admin flag from member permissions bitfield
     let perms = 0n;
@@ -80,13 +60,38 @@ export async function upsertUserGuildFromInteraction(
         if (memberPermissions !== undefined) perms = BigInt(memberPermissions as any);
     } catch { perms = 0n; }
     const adminPerm = (perms & ADMINISTRATOR) === ADMINISTRATOR;
+
+    const existing = await prisma.userGuild.findUnique({
+        where: { userId_guildId: { userId, guildId } },
+        select: { owner: true, updatedAt: true, name: true },
+    });
+    const stale = !existing || existing.name === guildId || Date.now() - existing.updatedAt.getTime() > ENRICH_TTL_MS;
+
+    let name: string | undefined;
+    let icon: string | null | undefined;
+    let owner = existing?.owner ?? false;
+    if (stale && process.env.DISCORD_BOT_TOKEN) {
+        try {
+            const res = await fetch(`https://discord.com/api/v10/guilds/${guildId}`, {
+                headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}` },
+                cache: 'no-store',
+                signal: AbortSignal.timeout(5000),
+            });
+            if (res.ok) {
+                const g = await res.json();
+                name = g?.name;
+                icon = g?.icon ?? null;
+                owner = g?.owner_id === userId;
+            }
+        } catch { /* ignore enrichment errors */ }
+    }
     const isAdmin = owner || adminPerm;
 
     await prisma.userGuild.upsert({
         where: { userId_guildId: { userId, guildId } },
         update: {
-            name: name ?? undefined,
-            icon: icon ?? undefined,
+            ...(name !== undefined ? { name } : {}),
+            ...(icon !== undefined ? { icon } : {}),
             owner,
             permissions: perms,
             adminPerm,
@@ -95,7 +100,7 @@ export async function upsertUserGuildFromInteraction(
         create: {
             userId,
             guildId,
-            name: name ?? guildId, // fallback name not ideal but not empty
+            name: name ?? guildId, // replaced on the next successful enrichment
             icon: icon ?? null,
             owner,
             permissions: perms,

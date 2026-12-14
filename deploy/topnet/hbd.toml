@@ -1,0 +1,52 @@
+# topnetio project for hbd. Copy to `projects/hbd.toml` in your (private) estate repo, then:
+#   topnet validate && topnet render --project hbd
+#
+# Replace before use:
+#   - host            -> your host name from topnet.toml
+#   - build.ref       -> the commit SHA on branch `hbd` you want to deploy (recommended over a branch name)
+#   - op://...        -> your 1Password vault/item/field references
+#   - DISCORD_*_ID    -> your application's IDs (Discord Developer Portal > General Information)
+project = "hbd"
+host = "vps1"
+
+# Private Postgres. Reachable only by services that `connect` to db.pg; no internet access.
+[services.db]
+image = "docker.io/library/postgres:17-alpine"
+ports = { pg = { port = 5432, scheme = "tcp" } }
+volumes = { data = "/var/lib/postgresql/data" }
+# The official image's entrypoint chowns the data dir and drops to the postgres user.
+# Trim this list after the first successful boot if you like.
+capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+env = { POSTGRES_USER = "hbd", POSTGRES_DB = "hbd" }
+secrets = { POSTGRES_PASSWORD = "op://infra/hbd/postgres-password" }
+
+# The Next.js app: website, dashboard, Discord interactions endpoint and the daily birthday scheduler.
+[services.web]
+build = { git = "https://github.com/clxrityy/clxrity.xyz.git", ref = "REPLACE_WITH_COMMIT_SHA_ON_hbd" }
+ports = { http = { port = 3000, scheme = "http" } }
+routes = [{ hostname = "hbd.clxrity.xyz" }]
+health = { path = "/api/health", port = "http" }
+connects = ["db.pg"]
+
+[services.web.env]
+PGHOST = "${db.pg.host}"
+PGPORT = "${db.pg.port}"
+PGUSER = "hbd"
+PGDATABASE = "hbd"
+AUTH_URL = "https://hbd.clxrity.xyz"
+NEXT_PUBLIC_APP_URL = "https://hbd.clxrity.xyz"
+DISCORD_APP_ID = "1211045842362966077"
+DISCORD_CLIENT_ID = "1211045842362966077"
+HOROSCOPE_API_URL = "https://freehoroscopeapi.com/api/v1/"
+# Run the birthday job at 00:00 UTC and sync slash commands on startup (both default on in production).
+BIRTHDAY_RUN_HOUR_UTC = "0"
+SYNC_COMMANDS_ON_START = "true"
+
+[services.web.secrets]
+PGPASSWORD = "op://infra/hbd/postgres-password"
+AUTH_SECRET = "op://infra/hbd/auth-secret"
+DISCORD_PUBLIC_KEY = "op://infra/hbd/discord-public-key"
+DISCORD_CLIENT_SECRET = "op://infra/hbd/discord-client-secret"
+DISCORD_BOT_TOKEN = "op://infra/hbd/discord-bot-token"
+CRON_SECRET = "op://infra/hbd/cron-secret"
+LOG_ENCRYPTION_KEY = "op://infra/hbd/log-encryption-key"

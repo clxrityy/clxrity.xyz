@@ -51,7 +51,7 @@ export default function CommandCard({ command, expanded, onExpand, onCollapse }:
             onKeyDown={e => {
                 if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    expanded ? onCollapse() : onExpand();
+                    if (expanded) onCollapse(); else onExpand();
                 }
                 if (e.key === "Escape" && expanded) {
                     onCollapse();
@@ -68,7 +68,7 @@ export default function CommandCard({ command, expanded, onExpand, onCollapse }:
             <div className={styles.commandCardHeader}>
                 <h3 className={styles.commandCardTitle}>/{command.name}</h3>
                 <span className={styles.commandCardType}>{command.type}</span>
-                {command.dm_permission === false && <span className={styles.commandCardNoDM}>No DMs</span>}
+                {Array.isArray(command.contexts) && !command.contexts.includes(1) && <span className={styles.commandCardNoDM}>No DMs</span>}
             </div>
             <p className={styles.commandCardDesc}>{command.description}</p>
             {hasOptions && (

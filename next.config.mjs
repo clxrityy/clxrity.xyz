@@ -1,9 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  experimental: {
-    // Keep edge functions small; no serverComponentsExternalPackages to avoid Prisma in edge routes
-  },
+  // Self-contained server bundle for the Docker image (see Dockerfile)
+  output: "standalone",
   images: {
     remotePatterns: [
       {
@@ -12,7 +11,7 @@ const nextConfig = {
       },
       {
         protocol: "https",
-        hostname: "twemoji.maxcdn.com",
+        hostname: "cdn.jsdelivr.net",
       },
     ],
   },

@@ -21,6 +21,7 @@ export default function MaintenanceBanner() {
         if (!MAINT_ENABLED) return;
         try {
             const dismissed = localStorage.getItem(STORAGE_KEY);
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- browser-only state must be read after mount to avoid hydration mismatch
             if (!dismissed) setVisible(true);
         } catch {
             setVisible(true);

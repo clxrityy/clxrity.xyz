@@ -20,16 +20,15 @@
     "types": [
       "node"
     ],
-    "baseUrl": ".",
     "paths": {
       "@/lib/*": [
-        "lib/*"
+        "./lib/*"
       ],
       "@/app/*": [
-        "app/*"
+        "./app/*"
       ],
       "@/components/*": [
-        "components/*"
+        "./components/*"
       ]
     },
     "esModuleInterop": true,

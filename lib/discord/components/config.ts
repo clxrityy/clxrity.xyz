@@ -9,6 +9,19 @@ export type GuildConfigRow = {
     changeable: boolean;
 };
 
+export function buildConfigSummary(cfg: GuildConfigRow | null) {
+    return {
+        title: 'Configuration Saved',
+        fields: [
+            { name: 'Admin Role', value: cfg?.adminRoleId ? `<@&${cfg.adminRoleId}>` : 'none', inline: true },
+            { name: 'Birthday Role', value: cfg?.birthdayRoleId ? `<@&${cfg.birthdayRoleId}>` : 'none', inline: true },
+            { name: 'Birthday Channel', value: cfg?.birthdayChannel ? `<#${cfg.birthdayChannel}>` : 'none', inline: true },
+            { name: 'Changeable', value: String(!!cfg?.changeable), inline: true },
+            { name: 'Message', value: cfg?.birthdayMessage || 'default', inline: false },
+        ],
+    };
+}
+
 export function buildConfigMenuResponse(cfg: GuildConfigRow): Extract<CommandReply, object> {
     const adminDefault = cfg.adminRoleId ? [{ id: cfg.adminRoleId, type: 'role' }] : [];
     const bdayRoleDefault = cfg.birthdayRoleId ? [{ id: cfg.birthdayRoleId, type: 'role' }] : [];
@@ -66,6 +79,7 @@ export function buildConfigMenuResponse(cfg: GuildConfigRow): Extract<CommandRep
                     type: 8,
                     custom_id: 'config:birthday_channel',
                     placeholder: 'Select birthday channel (optional)',
+                    channel_types: [0, 5], // text and announcement channels
                     min_values: 0,
                     max_values: 1,
                     default_values: channelDefault,

@@ -1,0 +1,16 @@
+node_modules
+.next
+.git
+.github
+.vscode
+.idea
+.topnet
+.vercel
+.env
+.env.*
+!.env.example
+*.log
+Dockerfile
+.dockerignore
+compose.dev.yaml
+deploy

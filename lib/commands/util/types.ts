@@ -45,8 +45,13 @@ export interface CommandDefinition<
      * commands that may exceed ~2s to avoid Discord "The application did not respond" errors.
      */
     defer?: boolean | ((input: { ctx: CommandContext; args: z.infer<TArgsSchema> }) => boolean | Promise<boolean>);
-    /** If deferring, whether the initial defer ACK should be ephemeral (flags 64). */
-    deferEphemeral?: boolean;
+    /**
+     * If deferring, whether the initial defer ACK should be ephemeral (flags 64).
+     * The deferred reply's visibility is fixed by this ACK, so it must match the result.
+     */
+    deferEphemeral?: boolean | ((input: { ctx: CommandContext; args: z.infer<TArgsSchema> }) => boolean);
+    /** Discord default_member_permissions bitfield (as a string) for who can see the command. */
+    defaultMemberPermissions?: string;
 }
 
 export type RegisteredCommand = CommandDefinition<any, any>;

@@ -1,21 +1,11 @@
-import fs from 'fs';
-import path from 'path';
 import CommandsFilter from '@/components/commands/CommandsFilter';
+import { getCommandManifest } from '@/lib/discord/syncCommands';
 import "./commands.css";
 import styles from '@/components/commands/commands.module.css';
 
-export const revalidate = 0;
-
-export default async function Page() {
-    // Read the manifest from lib/commands/manifest.json
-    const manifestPath = path.join(process.cwd(), 'lib', 'commands', 'manifest.json');
-    let manifest: any[] = [];
-    try {
-        const raw = await fs.promises.readFile(manifestPath, 'utf-8');
-        manifest = JSON.parse(raw);
-    } catch (e) {
-        console.error('Failed to read commands manifest', e);
-    }
+export default function Page() {
+    // Built from the same registry that is synced to Discord, so the list always matches the bot.
+    const manifest = getCommandManifest();
 
     return (
         <div className={styles.commandsContainer}>

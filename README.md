@@ -18,8 +18,9 @@ A Discord bot for managing and celebrating user birthdays within a server, with 
 
 ## Built with
 
-- [Vercel Edge Runtime](https://vercel.com/docs/concepts/functions/edge-functions/edge-runtime) for low-latency responses.
-- [Prisma](https://www.prisma.io/) & [NeonDB](https://neon.tech/) for efficient database interactions.
+- [Next.js](https://nextjs.org/) (standalone Node server) for the site, dashboard and the Discord HTTP interactions endpoint.
+- [Prisma](https://www.prisma.io/) & self-hosted [PostgreSQL](https://www.postgresql.org/), via `@prisma/adapter-pg`.
+- [topnetio](https://github.com/clxrityy/topnetio) for deployment: Docker Compose on a VPS behind a Cloudflare Tunnel.
 - [Zod](https://zod.dev/) for schema validation.
 - [NextAuth.js](https://next-auth.js.org/) for authentication.
 - [TweetNaCl](https://tweetnacl.js.org/) for secure request verification.

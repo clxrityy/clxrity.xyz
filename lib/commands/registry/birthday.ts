@@ -8,7 +8,7 @@ import { errorEmbedFromError } from '@/lib/discord/embed/embed';
 //     if (!guildId || !userId) return { content: 'Must be used in a server.', ephemeral: true };
 
 //     const [{ getBirthday, canChangeBirthday }, { getGuildConfig }] = await Promise.all([
-//         import('@/lib/db/queries/birthday/birthdaysEdge'),
+//         import('@/lib/db/queries/birthday/birthdays'),
 //         import('@/lib/db/queries/config')
 //     ]);
 //     const cfg = await getGuildConfig(guildId);
@@ -31,7 +31,7 @@ const birthdaySetEmbed = (
     return {
         description: `Your birthday has been set to \`${month}/${day}\`.`,
         color: sign?.color || 0x7289da,
-        thumbnail: { url: sign?.thumbnail || '' },
+        thumbnail: sign?.thumbnail ? { url: sign.thumbnail } : undefined,
     }
 }
 
@@ -48,14 +48,14 @@ export async function executeBirthdaySet({ ctx, args }: { ctx: CommandContext; a
         return { content: 'Day must be between 1 and 31.', ephemeral: true };
     }
 
-    // Check for valid date (e.g., February 30th doesn't exist)
-    const testDate = new Date(2024, args.month - 1, args.day); // 2024 is a leap year
-    if (testDate.getMonth() !== args.month - 1 || testDate.getDate() !== args.day) {
+    // Check for valid date (e.g., February 30th doesn't exist; February 29th is allowed)
+    const { isValidMonthDay } = await import('@/lib/db/queries/birthday/birthdayUtils');
+    if (!isValidMonthDay(args.month, args.day)) {
         return { content: 'Invalid date. Please check the month and day combination.', ephemeral: true };
     }
 
     const [{ getBirthday, canChangeBirthday, setBirthday }, { getGuildConfig }] = await Promise.all([
-        import('@/lib/db/queries/birthday/birthdaysEdge'),
+        import('@/lib/db/queries/birthday/birthdays'),
         import('@/lib/db/queries/config')
     ]);
 
@@ -96,7 +96,7 @@ export async function executeBirthdayView({ ctx, args }: { ctx: CommandContext; 
     if (!guildId || !userId) return { content: 'Must be used in a server.', ephemeral: true };
 
     const targetUserId = args.user || userId;
-    const { getBirthday } = await import('@/lib/db/queries/birthday/birthdaysEdge');
+    const { getBirthday } = await import('@/lib/db/queries/birthday/birthdays');
     const birthday = await getBirthday(guildId, targetUserId);
 
     if (!birthday) {
@@ -128,7 +128,7 @@ export async function executeBirthdayCountdown({ ctx, args }: { ctx: CommandCont
     if (!guildId || !userId) return { content: 'Must be used in a server.', ephemeral: true };
 
     const targetUserId = args.user || userId;
-    const { getBirthday } = await import('@/lib/db/queries/birthday/birthdaysEdge');
+    const { getBirthday } = await import('@/lib/db/queries/birthday/birthdays');
     const birthday = await getBirthday(guildId, targetUserId);
 
     if (!birthday) {
@@ -139,33 +139,26 @@ export async function executeBirthdayCountdown({ ctx, args }: { ctx: CommandCont
         return { content: message, ephemeral: true };
     }
 
+    // UTC calendar days, matching when announcements run (00:00 UTC)
+    const { daysUntil: daysUntilBirthday, nextBirthdayUtc } = await import('@/lib/db/queries/birthday/birthdayUtils');
     const now = ctx.now();
-    const currentYear = now.getFullYear();
-    let nextBirthday = new Date(currentYear, birthday.month - 1, birthday.day);
+    const daysUntil = daysUntilBirthday(birthday.month, birthday.day, now);
+    const nextBirthday = new Date(nextBirthdayUtc(birthday.month, birthday.day, now));
 
-    // If birthday has passed this year, calculate for next year
-    if (nextBirthday < now) {
-        nextBirthday = new Date(currentYear + 1, birthday.month - 1, birthday.day);
-    }
-
-    const timeDiff = nextBirthday.getTime() - now.getTime();
-    const daysUntil = Math.ceil(timeDiff / (1000 * 60 * 60 * 24));
-
-    // const isViewingSelf = targetUserId === userId;
-    // const userMention = isViewingSelf ? 'Your' : `<@${targetUserId}>'s`;
-
+    const subject = targetUserId === userId ? 'Your birthday' : `<@${targetUserId}>'s birthday`;
     let description: string;
     if (daysUntil === 0) {
-        description = "🎉 Today! 🎉";
+        description = `🎉 ${subject} is today! 🎉`;
     } else if (daysUntil === 1) {
-        description = "🎂 Birthday is tomorrow!";
+        description = `🎂 ${subject} is tomorrow!`;
     } else {
-        description = `\`${daysUntil}\` days`;
+        description = `${subject} is in \`${daysUntil}\` days`;
     }
 
+    const sign = getZodiacSign(birthday.month, birthday.day);
     const embed = {
         description,
-        color: getZodiacSign(birthday.month, birthday.day)?.color || 0x7289da,
+        color: sign?.color || 0x7289da,
         fields: [
             {
                 name: 'Birthday',
@@ -178,7 +171,7 @@ export async function executeBirthdayCountdown({ ctx, args }: { ctx: CommandCont
                 inline: true
             },
         ],
-        thumbnail: getZodiacSign(birthday.month, birthday.day)?.thumbnail ? { url: getZodiacSign(birthday.month, birthday.day)!.thumbnail } : undefined
+        thumbnail: sign?.thumbnail ? { url: sign.thumbnail } : undefined
     };
 
     return { embeds: [embed], ephemeral: true };

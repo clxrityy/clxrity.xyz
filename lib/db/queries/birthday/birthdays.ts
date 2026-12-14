@@ -1,6 +1,5 @@
-import { getPrismaEdge } from '../../prismaEdge';
-import { getEdgeDb } from '../../neon';
-import { isValidMonthDay } from './birthdayUtils';
+import { prisma } from '@/lib/db/prisma';
+import { isValidMonthDay, todayMatchDays } from './birthdayUtils';
 
 export type BirthdayRow = {
     id: string;
@@ -12,68 +11,37 @@ export type BirthdayRow = {
     updatedAt: Date;
 };
 
-// date helpers provided by ./birthdayUtils
-
-type PrismaClientLike = ReturnType<typeof getPrismaEdge>;
-
-export async function getBirthday(guildId: string, userId: string, prisma?: PrismaClientLike): Promise<BirthdayRow | null> {
-    const client = prisma ?? getPrismaEdge();
-    const own = !prisma;
-    try {
-        return await client.birthday.findUnique({ where: { userId_guildId: { userId, guildId } } });
-    } finally {
-        if (own) await client.$disconnect().catch(() => { });
-    }
+export async function getBirthday(guildId: string, userId: string): Promise<BirthdayRow | null> {
+    return prisma.birthday.findUnique({ where: { userId_guildId: { userId, guildId } } });
 }
 
-export async function setBirthday(guildId: string, userId: string, month: number, day: number, prisma?: PrismaClientLike): Promise<BirthdayRow> {
+export async function setBirthday(guildId: string, userId: string, month: number, day: number): Promise<BirthdayRow> {
     if (!isValidMonthDay(month, day)) throw new Error('Invalid date');
-    const client = prisma ?? getPrismaEdge();
-    const own = !prisma;
-    try {
-        return await client.birthday.upsert({
-            where: { userId_guildId: { userId, guildId } },
-            update: { month, day },
-            create: { userId, guildId, month, day },
-        });
-    } finally {
-        if (own) await client.$disconnect().catch(() => { });
-    }
+    return prisma.birthday.upsert({
+        where: { userId_guildId: { userId, guildId } },
+        update: { month, day },
+        create: { userId, guildId, month, day },
+    });
 }
 
-export async function listTodayBirthdays(guildId: string, refDate = new Date(), prisma?: PrismaClientLike): Promise<BirthdayRow[]> {
-    const month = refDate.getUTCMonth() + 1;
-    const day = refDate.getUTCDate();
-    const client = prisma ?? getPrismaEdge();
-    const own = !prisma;
-    try {
-        return await client.birthday.findMany({ where: { guildId, month, day } });
-    } finally {
-        if (own) await client.$disconnect().catch(() => { });
-    }
+/** Birthdays to celebrate today (UTC) in one guild, including Feb 29 on Feb 28 of non-leap years. */
+export async function listTodayBirthdays(guildId: string, refDate = new Date()): Promise<BirthdayRow[]> {
+    const { month, days } = todayMatchDays(refDate);
+    return prisma.birthday.findMany({ where: { guildId, month, day: { in: days } } });
 }
 
-// Fetch all birthdays (all guilds) that match today's UTC month/day in a single SQL query (for announcements)
+/** Birthdays to celebrate today (UTC) across all guilds. */
 export async function listTodaysBirthdaysAllGuilds(refDate = new Date()): Promise<BirthdayRow[]> {
-    const month = refDate.getUTCMonth() + 1;
-    const day = refDate.getUTCDate();
-    const sql = getEdgeDb();
-    const rows = await sql`select * from "Birthday" where month = ${month} and day = ${day}`;
-    return rows as any as BirthdayRow[];
+    const { month, days } = todayMatchDays(refDate);
+    return prisma.birthday.findMany({ where: { month, day: { in: days } } });
 }
 
-export async function canChangeBirthday(guildId: string, userId: string, changeable: boolean, prisma?: PrismaClientLike): Promise<boolean> {
+export async function canChangeBirthday(guildId: string, userId: string, changeable: boolean): Promise<boolean> {
     if (changeable) return true;
-    const existing = await getBirthday(guildId, userId, prisma);
-    return !existing; // only allow if not set yet
+    const existing = await getBirthday(guildId, userId);
+    return !existing;
 }
 
-export async function listGuildBirthdays(guildId: string, prisma?: PrismaClientLike): Promise<BirthdayRow[]> {
-    const client = prisma ?? getPrismaEdge();
-    const own = !prisma;
-    try {
-        return await client.birthday.findMany({ where: { guildId } });
-    } finally {
-        if (own) await client.$disconnect().catch(() => { });
-    }
+export async function listGuildBirthdays(guildId: string): Promise<BirthdayRow[]> {
+    return prisma.birthday.findMany({ where: { guildId } });
 }

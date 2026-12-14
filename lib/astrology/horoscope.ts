@@ -1,8 +1,8 @@
 import { ZodiacSignKey } from "./zodiac";
 
-const API_URL = process.env.HOROSCOPE_API_URL;
+export type HoroscopePeriod = "daily" | "weekly" | "monthly";
 
-export interface HoroscopeResponse<T = "daily" | "weekly" | "monthly"> {
+export interface HoroscopeResponse<T = HoroscopePeriod> {
     data: T extends "daily" ? { date: string; horoscope_data: string }
     : T extends "weekly" ? { week: string; horoscope_data: string }
     : T extends "monthly" ? { month: string; standout_days: string; challenging_days: string; horoscope_data: string }
@@ -11,8 +11,11 @@ export interface HoroscopeResponse<T = "daily" | "weekly" | "monthly"> {
     success: boolean;
 }
 
-export async function fetchHoroscope(sign: ZodiacSignKey, timePeriod: "daily" | "weekly" | "monthly"): Promise<HoroscopeResponse> {
-    if (!API_URL) throw new Error("HOROSCOPE_API_URL not configured");
+export async function fetchHoroscope(sign: ZodiacSignKey, timePeriod: HoroscopePeriod): Promise<HoroscopeResponse> {
+    // Base URL of the horoscope API, ending in a slash (e.g. https://freehoroscopeapi.com/api/v1/)
+    const raw = process.env.HOROSCOPE_API_URL;
+    if (!raw) throw new Error("HOROSCOPE_API_URL not configured");
+    const API_URL = raw.endsWith('/') ? raw : `${raw}/`;
 
     // # Examples: 
     // ## DAILY
@@ -81,16 +84,33 @@ export async function fetchHoroscope(sign: ZodiacSignKey, timePeriod: "daily" | 
     }
 
     const apiSign = mapSignForApi(sign);
-    console.log(`[fetchHoroscope] Requesting sign=${apiSign} period=${timePeriod}`);
-    const url = `${API_URL}get-horoscope/${timePeriod}?sign=${apiSign}${timePeriod === "daily" ? "&day=TODAY" : ""}`;
+    const url = `${API_URL}get-horoscope/${timePeriod}?sign=${encodeURIComponent(apiSign)}${timePeriod === "daily" ? "&day=TODAY" : ""}`;
 
-    const res = await fetch(url, { method: 'GET', headers: { 'accept': 'application/json' } });
+    const res = await fetch(url, { method: 'GET', headers: { 'accept': 'application/json' }, signal: AbortSignal.timeout(8000) });
 
     if (!res.ok) {
         console.error('Horoscope API error:', res.status, res.statusText, JSON.stringify({ response: await res.text().catch(() => '') }).slice(0, 500));
         throw new Error(`Horoscope API error: ${res.status} ${res.statusText}`);
     }
 
-    const json = await res.json().then(j => j as HoroscopeResponse<typeof timePeriod>);
-    return json;
+    return normalizeHoroscope(await res.json(), timePeriod);
+}
+
+// The API (formerly horoscope-app-api.vercel.app, now freehoroscopeapi.com) has returned two shapes:
+//   old: { data: { horoscope_data, date | week | month, standout_days?, challenging_days? }, status, success }
+//   new: { data: { horoscope, date, period, sign } }
+// Normalize both to HoroscopeResponse so the UI reads one shape.
+function normalizeHoroscope(json: any, period: HoroscopePeriod): HoroscopeResponse {
+    const d = json?.data ?? {};
+    const text = d.horoscope_data ?? d.horoscope;
+    if (typeof text !== 'string' || !text.trim()) throw new Error('Horoscope API returned no reading');
+    const data: Record<string, string> = { horoscope_data: text };
+    if (period === 'daily') data.date = d.date ?? '';
+    if (period === 'weekly') data.week = d.week ?? (d.date ? `Week of ${d.date}` : '');
+    if (period === 'monthly') {
+        data.month = d.month ?? d.date ?? '';
+        if (d.standout_days) data.standout_days = String(d.standout_days);
+        if (d.challenging_days) data.challenging_days = String(d.challenging_days);
+    }
+    return { data, status: json?.status ?? 200, success: json?.success ?? true } as HoroscopeResponse;
 }

@@ -50,29 +50,27 @@ export type GuildLogInput = {
 
 export async function writeGuildLog(input: GuildLogInput) {
 	const { guildId, level, category, summary, command, action, userId, success, latencyMs } = input;
-	let messageCiphertext: Uint8Array<ArrayBuffer> | null | undefined;
-	let detailsCiphertext: Uint8Array<ArrayBuffer> | null | undefined;
-	let keyId: string | undefined;
-	const { key, keyId: kId } = getLogKey();
-	keyId = kId;
+	let messageCiphertext: Uint8Array<ArrayBuffer> | null = null;
+	let detailsCiphertext: Uint8Array<ArrayBuffer> | null = null;
+	let keyId: string | null = null;
 
-	if (key && keyId) {
+	// The key is only required when there is something sensitive to encrypt.
+	// Without a key, sensitive fields are dropped rather than stored in plaintext.
+	const hasSensitive = input.message != null || input.details != null;
+	const logKey = hasSensitive ? tryGetLogKey() : null;
+	if (logKey) {
+		keyId = logKey.keyId;
 		if (input.message != null) {
-			const raw = encryptAes256Gcm(
-				typeof input.message === 'string' ? input.message : JSON.stringify(input.message),
-				key
-			);
 			// Explicitly typed to ArrayBuffer to satisfy Prisma's Uint8Array<ArrayBuffer> constraint
-			messageCiphertext = Uint8Array.from(raw) as Uint8Array<ArrayBuffer>;
+			messageCiphertext = Uint8Array.from(encryptAes256Gcm(input.message, logKey.key)) as Uint8Array<ArrayBuffer>;
 		}
 		if (input.details != null) {
 			const text = typeof input.details === 'string' ? input.details : JSON.stringify(input.details);
-			const raw = encryptAes256Gcm(text, key);
-			detailsCiphertext = Uint8Array.from(raw) as Uint8Array<ArrayBuffer>;
+			detailsCiphertext = Uint8Array.from(encryptAes256Gcm(text, logKey.key)) as Uint8Array<ArrayBuffer>;
 		}
 	}
 
-	return (prisma).guildLog.create({
+	return prisma.guildLog.create({
 		data: {
 			guildId,
 			level,
@@ -85,8 +83,26 @@ export async function writeGuildLog(input: GuildLogInput) {
 			latencyMs: latencyMs ?? null,
 			messageCiphertext,
 			detailsCiphertext,
-			keyId: keyId ?? null,
+			keyId,
 			encVer: 1,
 		}
 	});
+}
+
+// Fire-and-forget variant: logging must never break a command.
+export function logQuietly(input: GuildLogInput): void {
+	writeGuildLog(input).catch((err) => console.warn('[logs] write failed', err?.message || err));
+}
+
+let warnedMissingKey = false;
+function tryGetLogKey(): { key: Buffer; keyId: string } | null {
+	try {
+		return getLogKey();
+	} catch (err: any) {
+		if (!warnedMissingKey) {
+			warnedMissingKey = true;
+			console.warn('[logs] sensitive log fields dropped:', err?.message || err);
+		}
+		return null;
+	}
 }

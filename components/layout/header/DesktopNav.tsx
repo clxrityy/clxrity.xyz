@@ -14,6 +14,7 @@ export default function DesktopNav({ dashboardUrl, inviteUrl }: Readonly<Props>)
   useEffect(() => {
     // Read hash on mount and update on hashchange for accurate Privacy vs Terms highlighting
     if (typeof window !== "undefined") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- browser-only state must be read after mount to avoid hydration mismatch
       setHash(window.location.hash || "");
       const onHash = () => setHash(window.location.hash || "");
       window.addEventListener("hashchange", onHash);

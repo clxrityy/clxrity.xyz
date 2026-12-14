@@ -1,36 +1,34 @@
 {
   "name": "hbd.clxrity.xyz",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "scripts": {
     "dev": "next dev",
     "dev:tunnel": "node scripts/dev-with-tunnel.js",
+    "db:up": "docker compose -f compose.dev.yaml up -d",
+    "db:down": "docker compose -f compose.dev.yaml down",
     "sync:cmds": "tsx scripts/sync-commands.ts",
     "sync:cmds:guild": "tsx scripts/sync-commands.ts --guild 1133792848085532712",
     "db:check": "tsx scripts/db-healthcheck.ts",
     "migrate:deploy": "prisma migrate deploy",
-    "build": "pnpm sync:cmds && prisma generate && prisma migrate deploy && next build",
-    "start": "pnpm migrate:deploy && next start",
-    "lint": "next lint",
+    "build": "prisma generate && next build",
+    "start": "prisma migrate deploy && next start",
+    "lint": "eslint .",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "typecheck": "tsc --noEmit",
-    "postinstall": "prisma generate",
-    "deploy:prod": "pnpm sync:cmds --prod && prisma migrate deploy && vercel deploy && vercel --prod"
+    "postinstall": "prisma generate"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.53",
     "@auth/prisma-adapter": "^2.11.3",
-    "@neondatabase/serverless": "^1.1.0",
-    "@prisma/adapter-neon": "^7.10.0",
-    "@prisma/client": "7.10.0",
-    "ai": "^7.0.87",
-    "next": "16.3.4",
-    "next-auth": "5.0.0-beta.25",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "next": "16.5.1",
+    "next-auth": "5.0.0-beta.32",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "tweetnacl": "^1.0.3",
-    "zod": "^4.5.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.4.0",
@@ -38,11 +36,11 @@
     "@types/react-dom": "19.2.5",
     "dotenv": "^17.4.2",
     "eslint": "10.9.1",
-    "eslint-config-next": "16.3.4",
-    "prisma": "8.0.0-rc.12",
+    "eslint-config-next": "16.5.1",
+    "prisma": "7.10.1",
     "tsx": "^4.23.13",
-    "typescript": "7.0.2",
-    "vercel": "^59.10.0"
+    "@typescript/native": "npm:typescript@7.0.2",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
   "packageManager": "pnpm@10.17.1"
 }

@@ -1,8 +1,7 @@
 import NextAuth, { type DefaultSession } from "next-auth";
 import Discord from "next-auth/providers/discord";
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import { getPrismaEdge } from "@/lib/db/prismaEdge";
-import { getAuthUrlSync } from "@/lib/env";
+import { prisma } from "@/lib/db/prisma";
 
 declare module "next-auth" {
     interface Session extends DefaultSession {
@@ -31,14 +30,8 @@ function sanitizeAuthEnv() {
 
 sanitizeAuthEnv();
 
-// Derive basePath from AUTH_URL/NEXTAUTH_URL if they include a path, to avoid mismatch warnings.
-// function deriveBasePath(): string {
-//     // Env URLs are sanitized to origin-only; use default basePath consistently.
-//     return "/api/auth";
-// }
-
 export const { auth, signIn, signOut, handlers } = NextAuth({
-    adapter: PrismaAdapter(getPrismaEdge()),
+    adapter: PrismaAdapter(prisma),
     providers: [
         Discord({
             clientId: process.env.DISCORD_CLIENT_ID!,
@@ -56,12 +49,8 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
         },
     },
     debug: process.env.NODE_ENV === "development",
-    // When true, allows NEXTAUTH_URL/AUTH_URL to be omitted and inferred from request
-    // We sanitize these envs to origin-only above to avoid path mismatches
+    // Behind the Cloudflare Tunnel the forwarded host is trusted; AUTH_URL (origin only) pins the public URL.
+    // We sanitize AUTH_URL/NEXTAUTH_URL to origin-only above to avoid path mismatches.
     trustHost: true,
-    // basePath: deriveBasePath(),
-    // Supply origin URL explicitly for server actions context
-    //  @ts-expect-error: url is supported by Auth.js, types may lag
-    url: getAuthUrlSync(),
     secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
 });

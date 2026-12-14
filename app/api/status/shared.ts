@@ -32,52 +32,37 @@ function update(partial: Partial<Omit<CoreStatus, 'startedAt'>>) {
     broadcast(cache);
 }
 
-// Resolve base URL without bundling heavy logic: prefer environment-provided origin
-function baseOrigin(): string {
-    const v = process.env.AUTH_URL || process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_APP_URL || process.env.VERCEL_URL;
-    if (v) {
-        const s = /^https?:\/\//i.test(v) ? v : `https://${v}`;
-        try { return new URL(s).origin; } catch { /* fallthrough */ }
-    }
-    return process.env.NODE_ENV === 'production' ? 'https://localhost' : 'http://localhost:3000';
-}
-
-// Fetch guild count from Discord Bot API primarily; fall back to internal DB route if needed
+// Guild count: Discord Bot API first (servers the bot is in); falls back to configured guilds in the DB.
 async function fetchGuildCount(): Promise<number> {
-    // 1) Discord Bot API (paginated)
     const token = process.env.DISCORD_BOT_TOKEN;
     if (token) {
         let after: string | undefined = undefined;
         let total = 0;
-        for (let page = 0; page < 10; page++) { // cap pages to avoid long loops
-            const qs = new URLSearchParams();
-            qs.set('limit', '200');
+        let complete = false;
+        for (let page = 0; page < 50; page++) {
+            const qs = new URLSearchParams({ limit: '200' });
             if (after) qs.set('after', after);
-            const url = `https://discord.com/api/v10/users/@me/guilds?${qs.toString()}`;
             try {
-                const res = await fetch(url, { headers: { Authorization: `Bot ${token}` }, cache: 'no-store' });
+                const res = await fetch(`https://discord.com/api/v10/users/@me/guilds?${qs}`, {
+                    headers: { Authorization: `Bot ${token}` },
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(10000),
+                });
                 if (!res.ok) throw new Error(`Discord ${res.status}`);
-                const arr: any[] = await res.json();
+                const arr: Array<{ id: string }> = await res.json();
                 total += arr.length;
-                if (arr.length < 200) return total;
                 after = arr[arr.length - 1]?.id;
-                if (!after) return total;
+                if (arr.length < 200 || !after) { complete = true; break; }
             } catch {
                 break; // fall back
             }
         }
-        if (total > 0) return total;
+        if (complete) return total;
     }
 
-    // 2) Fallback: internal DB-backed endpoint
     try {
-        const url = `${baseOrigin()}/api/status/count`;
-        const res = await fetch(url, { cache: 'no-store' });
-        if (res.ok) {
-            const j: any = await res.json();
-            const n = Number(j?.guilds);
-            if (Number.isFinite(n)) return n;
-        }
+        const { prisma } = await import('@/lib/db/prisma');
+        return await prisma.guildConfig.count();
     } catch { /* ignore */ }
 
     return cache.guilds || 0;
@@ -96,5 +81,9 @@ async function refreshLoop() {
     }
 }
 
-// Kick off background loop (non-blocking)
-refreshLoop();
+// Kick off background loop once per process (non-blocking); skipped during `next build`.
+const globalForStatus = globalThis as unknown as { hbdStatusLoop?: boolean };
+if (process.env.NEXT_PHASE !== 'phase-production-build' && !globalForStatus.hbdStatusLoop) {
+    globalForStatus.hbdStatusLoop = true;
+    void refreshLoop();
+}

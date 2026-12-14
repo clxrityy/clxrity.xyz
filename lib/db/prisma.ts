@@ -1,27 +1,38 @@
-import { PrismaClient } from "@prisma/client/index";
-import { PrismaNeonHttp } from "@prisma/adapter-neon";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { getDatabaseUrl } from "./url";
 
 const globalForPrisma = globalThis as unknown as {
-	prisma: InstanceType<typeof PrismaClient> | undefined;
+	prisma: PrismaClient | undefined;
 };
 
 function createPrismaClient() {
-	const connectionString = process.env.DATABASE_URL;
-	if (!connectionString) throw new Error("DATABASE_URL not set");
+	const connectionString = getDatabaseUrl();
+	if (!connectionString) throw new Error("DATABASE_URL (or PGHOST/PGUSER/PGPASSWORD/PGDATABASE) not set");
 
-	// Prisma 7 uses engine type "client" by default, which requires an adapter.
-	const adapter = new PrismaNeonHttp(connectionString, {});
+	// Prisma 7 uses the TypeScript query engine, which talks to Postgres through a driver adapter.
+	const adapter = new PrismaPg({ connectionString, max: Number(process.env.PG_POOL_MAX) || 10 });
 
 	return new PrismaClient({
 		adapter,
 		log:
 			process.env.NODE_ENV === "development"
-				? ["query", "error", "warn"]
+				? ["error", "warn"]
 				: ["error"],
 	});
 }
 
-export const prisma = globalForPrisma.prisma ?? createPrismaClient();
+// Lazily created so importing this module (e.g. at build time) never needs a database.
+export function getPrisma(): PrismaClient {
+	if (!globalForPrisma.prisma) globalForPrisma.prisma = createPrismaClient();
+	return globalForPrisma.prisma;
+}
 
-// Cache the instance in dev to survive HMR without leaking connections
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+// Proxy keeps the familiar `prisma.model.method()` call style while staying lazy.
+export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
+	get(_target, prop) {
+		const client = getPrisma();
+		const value = Reflect.get(client, prop);
+		return typeof value === "function" ? value.bind(client) : value;
+	},
+});
