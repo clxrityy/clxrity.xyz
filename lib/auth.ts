@@ -36,6 +36,9 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
         Discord({
             clientId: process.env.DISCORD_CLIENT_ID!,
             clientSecret: process.env.DISCORD_CLIENT_SECRET!,
+            // Discord now sends `iss` on the OAuth callback (RFC 9207). Without a matching
+            // issuer Auth.js compares it to its "https://authjs.dev" fallback and rejects it.
+            issuer: "https://discord.com",
             // Request guilds scope to list user guilds on dashboard
             // Force consent to add scopes to existing grant, and request refresh if supported
             authorization: "https://discord.com/oauth2/authorize?scope=identify%20guilds&prompt=consent",
