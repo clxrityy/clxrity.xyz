@@ -4,10 +4,12 @@
 
 - [x] <img src="https://hbd.clxrity.xyz/android-chrome-192x192.png" width="16" /> [hbd](https://github.com/clxrityy/clxrity.xyz/tree/hbd) - **[hbd.clxrity.xyz](https://hbd.clxrity.xyz)**
   - A Discord bot for birthdays running on the edge.
-- [x] [img](https://github.com/clxrityy/clxrity.xyz/tree/hbd) - **[img.clxrity.xyz](https://img.clxrity.xyz/clxrity)**
-  - CLI for uploading, listing, and deleting hosted images (w/ Cloudflare R2 bucket)
+- [x] <img src="https://img.clxrity.xyz/clxrity.png" width="16" /> [img](https://github.com/clxrityy/clxrity.xyz/tree/img) - **[img.clxrity.xyz](https://img.clxrity.xyz)**
+  - CLI for uploading, listing, and deleting hosted images, videos, audio, etc. (w/ Cloudflare R2 bucket)
 - [x] <img src="https://clxrity.xyz/android-chrome-192x192.png" width="16" /> [dotfiles](https://github.com/clxrityy/dotfiles) - **[dotfiles.clxrity.xyz](https://dotfiles.clxrity.xyz)**
   - My dotfiles to reproduce my OS environments in an instant.
+- [x] <img src="https://set.clxrity.xyz/android-chrome-192x192.png" width="16" /> [set](https://github.com/clxrityy/daily-set) - **[set.clxrity.xyz](https://set.clxrity.xyz)**
+  - A daily game of Set. Leaderboards and different sets every day.
 
 ##### OLD/ARCHIVE
 
